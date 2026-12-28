@@ -116,6 +116,7 @@ module nexys4ddr_fpga_nes_top
     wire [ 7:0] prg_rom_rd_data_w;
 
     // Cartridge PRG RAM interface
+    wire        prg_ram_ext_w;
     wire        prg_ram_mclk_w;
     wire        prg_ram_wr_w;
     wire        prg_ram_rd_w;
@@ -236,6 +237,7 @@ module nexys4ddr_fpga_nes_top
             .prg_rom_addr_i     (prg_rom_addr_w     ),
             .prg_rom_rd_data_o  (prg_rom_rd_data_w  ),
 
+            .prg_ram_ext_o      (prg_ram_ext_w      ),
             .prg_ram_mclk_i     (prg_ram_mclk_w     ),
             .prg_ram_wr_i       (prg_ram_wr_w       ),
             .prg_ram_rd_i       (prg_ram_rd_w       ),
@@ -312,6 +314,7 @@ module nexys4ddr_fpga_nes_top
             .prg_rom_addr_o     (prg_rom_addr_w     ),
             .prg_rom_rd_data_i  (prg_rom_rd_data_w  ),
 
+            .prg_ram_ext_i      (prg_ram_ext_w      ),
             .prg_ram_mclk_o     (prg_ram_mclk_w     ),
             .prg_ram_wr_o       (prg_ram_wr_w       ),
             .prg_ram_rd_o       (prg_ram_rd_w       ),

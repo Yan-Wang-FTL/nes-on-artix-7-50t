@@ -24,6 +24,7 @@ module cpu_RP2A03
         output wire [14:0] prg_rom_addr_o,    // PRG ROM address
         input  wire [ 7:0] prg_rom_rd_data_i, // PRG ROM read data
 
+        input  wire        prg_ram_ext_i,     // Enable cartridge RAM at $5000-$5FFF
         output wire        prg_ram_mclk_o,    // PRG RAM clock
         output wire        prg_ram_wr_o,      // PRG RAM write enable
         output wire        prg_ram_rd_o,      // PRG RAM read enable
@@ -206,7 +207,8 @@ module cpu_RP2A03
 
     assign prg_rom_mapper_en_w   =   bus_addr_w[   15];
     assign apu_dma_cntrl_en_w    =  ~bus_addr_w[   15] &&  bus_addr_w[   14] && ~|bus_addr_w[13:5];
-    assign prg_ram_en_w          =  ~bus_addr_w[   15] && &bus_addr_w[14:13];
+    assign prg_ram_en_w          =  (bus_addr_w[15:13] == 3'b011) ||
+                                    (prg_ram_ext_i && (bus_addr_w[15:12] == 4'h5));
     assign ppu_en_w              = ~|bus_addr_w[15:14] &&  bus_addr_w[   13];
     assign cpu_ram_en_w          = ~|bus_addr_w[15:13];
 

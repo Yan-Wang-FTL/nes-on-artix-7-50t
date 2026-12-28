@@ -9,3 +9,6 @@
 *.log
 *.jou
 *.str
+
+# Generated SD card images
+nestest/*.img

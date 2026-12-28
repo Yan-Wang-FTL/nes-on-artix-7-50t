@@ -134,6 +134,7 @@ module mapper_mmc3
 
     assign prg_rom_bank_mode_w        = bank_select_reg_r[3];
     assign chr_mem_a12_invert_w       = bank_select_reg_r[4];
+    // Mapper 199 counts raw PPU A12, independent of CHR page placement.
     assign chr_mem_a12_w              = (chr_mem_a12_invert_w) ? ~chr_mem_addr_i[12] : chr_mem_addr_i[12];
 
     assign mmc3_prg_ram_en_w          =  prg_ram_protect_reg_r[1];
@@ -189,7 +190,7 @@ module mapper_mmc3
         end else begin
             irq_enabled_r    <= irq_enabled_next_r;
             irq_counter_r    <= irq_counter_next_r;
-            irq_a12_r        <= chr_mem_a12_w;
+            irq_a12_r        <= extended_prg_i ? chr_mem_addr_i[12] : chr_mem_a12_w;
             irq_a12_prev_r   <= irq_a12_prev_next_w;
             mmc3_irq_r       <= mmc3_irq_next_r;
         end

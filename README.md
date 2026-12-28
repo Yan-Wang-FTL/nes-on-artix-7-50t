@@ -161,7 +161,9 @@ The [top level](src/nexys4ddr_fpga_nes_top.v) connects the RP2A03 CPU/APU, RP2C0
 
 ### Compatibility and test coverage
 
-The RTL implements mapper **0** (NROM), **1** (MMC1), **2** (UxROM), **3** (CNROM), **4** (MMC3) and **7** (AxROM). Check the mapper of the exact ROM revision, especially for translations. Mapper 199 and persistent save write-back to microSD are currently unavailable.
+The RTL implements mapper **0** (NROM), **1** (MMC1), **2** (UxROM), **3** (CNROM), **4** (MMC3) and **7** (AxROM). Check the mapper of the exact ROM revision, especially for translations. Experimental **Mapper 199** support targets the Waixing FS309 board with 7-bit PRG banks, 8 KiB CHR RAM with MMC3 page selection for the Waixing Sanguo Waizhuan revision and 12 KiB of CPU-visible RAM at `$5000-$7FFF`. It shares MMC3 mirroring and clocks the IRQ filter from raw PPU A12. Other mapper 199 revisions may need unbanked CHR RAM. RAM writes are enabled throughout that window. Saves do not persist across power cycles.
+
+For a verified FS309 image, use an iNES header declaring mapper 199. The loader does not automatically reclassify mapper 74 images. See [NESdev Mapper 199](https://www.nesdev.org/wiki/INES_Mapper_199).
 
 Hardware checks covered the displayed nestest instruction groups and Super Mario Bros. with VGA, audio and UART input. The Python bridge passed a virtual SDL controller test. End-to-end physical gamepad testing remains open. Direct keyboard input through the board's USB host port remains unresolved.
 

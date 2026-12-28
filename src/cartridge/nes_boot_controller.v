@@ -276,9 +276,9 @@ module nes_boot_controller
     always @(*)
         case (state_next_r)
             PREPARE_HEADER_READ: begin
-                // Each slot spans 2048 sectors of 512 bytes (1 MiB). The iNES header starts
+                // Each slot spans 4096 sectors of 512 bytes (2 MiB). The iNES header starts
                 // at the first byte of the slot. The loader reads raw sectors without a filesystem.
-                block_addr_next_r        = {13'h0, nes_game_index_r, 11'h0};
+                block_addr_next_r        = {12'h0, nes_game_index_r, 12'h0};
                 rom_data_counter_next_r  = 20'h0;
                 start_block_read_next_r  = 1'b1;
                 read_result_is_ok_next_r = 1'b0;

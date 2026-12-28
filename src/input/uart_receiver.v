@@ -8,31 +8,31 @@
 
 module uart_receiver
     #(
-        parameter CLK_FREQ_HZ = 115200000, // Частота сигнала тактирования
-        parameter BAUDRATE    = 921600     // Бодрейт UART
+        parameter CLK_FREQ_HZ = 115200000, // Clock frequency
+        parameter BAUDRATE    = 921600     // UART baud rate
     )
     (
-        input  wire       clk_i,           // Сигнал тактирования
-        input  wire       rst_i,           // Сигнал сброса
+        input  wire       clk_i,           // Clock
+        input  wire       rst_i,           // Reset
 
-        input  wire       rxd_i,           // Сигнал UART интерфейса — "RXD" вход данных
-        input  wire       buffer_ready_i,  // Сигнал готовности к приёму выходных данных
-        output wire [7:0] data_o,          // Выходные данные
-        output wire       data_valid_o     // Сигнал валидности выходных данных
+        input  wire       rxd_i,           // UART serial input (RXD)
+        input  wire       buffer_ready_i,  // Output consumer ready
+        output wire [7:0] data_o,          // Output data
+        output wire       data_valid_o     // Output data valid
     );
 
 
     `include "function_clogb2.vh"
 
 
-    // Параметры бодрейта
+    // Baud rate parameters
     localparam FULL_BIT_DURATION_IN_CYCLES = CLK_FREQ_HZ / BAUDRATE;
     localparam HALF_BIT_DURATION_IN_CYCLES = FULL_BIT_DURATION_IN_CYCLES / 2;
     localparam CYCLES_COUNTER_WIDTH        = __clogb2__(FULL_BIT_DURATION_IN_CYCLES);
     localparam CCW                         = CYCLES_COUNTER_WIDTH;
 
 
-    // Состояния конечного автомата
+    // State machine encodings
     localparam [2:0] IDLE              = 0,
                      OFFSET_START_BIT  = 1,
                      RECEIVE_START_BIT = 2,
@@ -42,11 +42,11 @@ module uart_receiver
                      RECEIVE_STOP_BIT  = 6;
 
 
-    // Конечный автомат
+    // State machine
     reg [    2:0] state_r;
     reg [    2:0] state_next_r;
 
-    // Управляющие сигналы
+    // Control signals
     wire          halfbod_w;
     wire          fullbod_w;
     wire          all_data_received_w;
@@ -54,7 +54,7 @@ module uart_receiver
     reg           rxd_r;
     reg           rxd_prev_r;
 
-    // Приём данных
+    // Receive data
     reg [    2:0] bit_counter_r;
     reg [    2:0] bit_counter_next_r;
     reg [CCW-1:0] cycles_counter_r;
@@ -67,7 +67,7 @@ module uart_receiver
     reg           output_data_valid_next_r;
 
 
-    // Контроль начала и конца передачи данных
+    // Track the start and end of a transfer
     assign halfbod_w           = (cycles_counter_r == HALF_BIT_DURATION_IN_CYCLES);
     assign fullbod_w           = (cycles_counter_r == FULL_BIT_DURATION_IN_CYCLES);
     assign start_bit_w         = ~rxd_r & rxd_prev_r;
@@ -78,7 +78,7 @@ module uart_receiver
         else         {rxd_prev_r, rxd_r} <= {rxd_r, rxd_i};
 
 
-    // Логика конечного автомата
+    // State machine logic
     always @(posedge clk_i)
         if   (rst_i) state_r  <= IDLE;
         else         state_r  <= state_next_r;
@@ -86,25 +86,25 @@ module uart_receiver
     always @(*)
         case (state_r)
 
-            // Ждём старт-бит
+            // Wait for a start bit
             IDLE:              state_next_r = (start_bit_w) ? OFFSET_START_BIT : IDLE;
 
-            // Отступили на середину принимаемого стартового бита
+            // Advance to the center of the start bit
             OFFSET_START_BIT:  state_next_r = (halfbod_w) ? RECEIVE_START_BIT : OFFSET_START_BIT;
 
-            // Принимаем старт-бит
+            // Sample the start bit
             RECEIVE_START_BIT: state_next_r = OFFSET_DATA_BIT;
 
-            // Делаем шаги по полному биту, сохраняя отступ на середину
+            // Advance one bit at a time to keep sampling at the center
             OFFSET_DATA_BIT:   state_next_r = (fullbod_w) ? RECEIVE_DATA_BIT : OFFSET_DATA_BIT;
 
-            // Принимаем очередной бит данных
+            // Sample the next data bit
             RECEIVE_DATA_BIT:  state_next_r = (all_data_received_w) ? OFFSET_STOP_BIT : OFFSET_DATA_BIT;
 
-            // Делаем последний полный шаг на полный бит для приема стопа
+            // Advance one more bit period to the stop bit
             OFFSET_STOP_BIT:   state_next_r = (fullbod_w) ? RECEIVE_STOP_BIT : OFFSET_STOP_BIT;
 
-            // Принимаем стоп-бит на его середине и прыгаем в IDLE, готовые к новой передаче
+            // Sample the stop bit at its center and return to IDLE
             RECEIVE_STOP_BIT:  state_next_r = IDLE;
 
             default:           state_next_r = IDLE;
@@ -112,7 +112,7 @@ module uart_receiver
         endcase
 
 
-    // Логика приёма данных по UART
+    // Receive UART data
     always @(posedge clk_i)
         if (rst_i) begin
             output_data_valid_r <= 1'b0;
@@ -165,7 +165,7 @@ module uart_receiver
         endcase
 
 
-    // Выходы
+    // Outputs
     assign data_valid_o = output_data_valid_r;
     assign data_o       = output_data_r;
 

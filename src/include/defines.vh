@@ -6,14 +6,14 @@
  */
 
 
-/* Макрос для включения/выключения инициализации блочной памяти */
+/* Enable or disable block RAM initialization. */
 
 //`define INITIALIZE_MEMORY
 
 
-/* Макрос используется в симуляции для включения инициализации случайным
- * значением некоторых регистров, у которых нет явного начального состояния,
- * и блочной памяти, если макрос INITIALIZE_MEMORY неактивен */
+/* In simulation, randomize registers that lack
+ * an explicit initial value. Also randomize block RAM
+ * when INITIALIZE_MEMORY is disabled. */
 
 //`define SIMULATION
 

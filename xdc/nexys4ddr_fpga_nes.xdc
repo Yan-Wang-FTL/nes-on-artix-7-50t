@@ -2,8 +2,8 @@
 
 
 ## Clock signal
-## Команда create_clock автоматически добавляется на уровне ip-блока clk_wiz_main, к которму
-## подключается порт sys_100mhz_clk_i, здесь оставлена для наглядности
+## The main Clocking Wizard supplies create_clock for sys_100mhz_clk_i.
+## Keep this example commented out to avoid defining the input clock twice.
 
 set_property -dict {PACKAGE_PIN E3 IOSTANDARD LVCMOS33} [get_ports {sys_100mhz_clk_i}];
 
@@ -11,8 +11,8 @@ set_property -dict {PACKAGE_PIN E3 IOSTANDARD LVCMOS33} [get_ports {sys_100mhz_c
 
 
 ## Genarated clock signals
-## Переименовываем автоматически созданные и использующиеся далее "зависимые" ("generated") сигналы тактирования и
-## объявляем сигналы тактирования, полученные на выходах буферов с сигналом управления "BUFGCE"
+## Rename the generated clocks referenced below and define
+## the clocks at the outputs of the BUFGCE buffers.
 
 create_generated_clock -name gclk_uart [get_pins {clock_reset_management/clk_wiz_main/inst/mmcm_adv_inst/CLKOUT0}];
 
@@ -49,7 +49,7 @@ create_generated_clock -name gclk_ddr2_ui \
 
 
 ## Clock groups
-## Объявляем асинхронные и взаимоисключающие группы сигналов тактирования
+## Declare asynchronous and mutually exclusive clock groups.
 
 set_clock_groups -name log_ex_nes_to_sd -logically_exclusive    \
     -group [get_clocks {gclk_cpu gmclk_cpu gclk_ppu gmclk_ppu}] \
@@ -63,8 +63,8 @@ set_clock_groups -name phy_ex_sd -physically_exclusive \
 
 
 ## Async regs
-## Объявляем регистры-синхронизаторы в местах пересечения доменов тактирования, параметры ASYNC_REG уже заданы в RTL и
-## здесь добавлены для общей наглядности и перепроверки
+## Identify clock domain synchronizers. The RTL already sets ASYNC_REG.
+## Repeat the attributes here for visibility and cross-checking.
 
 set_property ASYNC_REG true [get_cells {input_devices/cross_uart_controller/rd_load_r_reg[*]}];
 
@@ -80,7 +80,7 @@ set_property ASYNC_REG true [get_cells {cartridge/ddr2_user_interface/prg_rom_wr
 
 
 ## Set max delays - datapaths delays
-## Объявляем задержки при пересечении доменов тактирования
+## Constrain delays across clock domains.
 
 set gclk_uart_period [get_property PERIOD [get_clocks {gclk_uart}]];
 set gclk_ddr2_ui_period [get_property PERIOD [get_clocks {gclk_ddr2_ui}]];
@@ -245,3 +245,6 @@ set_property -dict {PACKAGE_PIN C4 IOSTANDARD LVCMOS33} [get_ports {uart_txd_i}]
 
 set_property -dict {PACKAGE_PIN F4 IOSTANDARD LVCMOS33} [get_ports {ps2_clk_i}];
 set_property -dict {PACKAGE_PIN B2 IOSTANDARD LVCMOS33} [get_ports {ps2_data_i}];
+
+set_property PULLTYPE PULLUP [get_ports {ps2_clk_i}]
+set_property PULLTYPE PULLUP [get_ports {ps2_data_i}]

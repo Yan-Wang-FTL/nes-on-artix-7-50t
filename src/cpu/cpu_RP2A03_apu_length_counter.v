@@ -8,17 +8,17 @@
 
 module cpu_RP2A03_apu_length_counter
     (
-        input  wire       clk_i,                        // Сигнал тактирования
-        input  wire       rst_i,                        // Сигнал сброса
+        input  wire       clk_i,                        // Clock
+        input  wire       rst_i,                        // Reset
 
-        input  wire       length_counter_load_reg_wr_i, // Сигнал записи в регистр управления длительностью ноты
-        input  wire [7:0] channel_regs_wr_data_i,       // Записываемые данные в регистр управления длительностью ноты
+        input  wire       length_counter_load_reg_wr_i, // Length register write enable
+        input  wire [7:0] channel_regs_wr_data_i,       // Length register write data
 
-        input  wire       half_frame_i,                 // Сигнал синхронизации — флаг половины фрейма
+        input  wire       half_frame_i,                 // Half-frame tick
 
-        input  wire       channel_enabled_i,            // Сигнал — "канал включен"
-        input  wire       length_counting_i,            // Сигнал разрешения обновления счётчика длительности
-        output wire       length_is_nzero_o             // Сигнал счётчика длительности не равен нулю
+        input  wire       channel_enabled_i,            // Channel enabled
+        input  wire       length_counting_i,            // Length counter update enable
+        output wire       length_is_nzero_o             // Length counter nonzero
     );
 
 

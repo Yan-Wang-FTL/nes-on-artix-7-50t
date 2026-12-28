@@ -6,7 +6,7 @@
  */
 
 
-    // Функция для вычисления логарифма по основанию 2
+    // Compute the base-2 logarithm
     function integer __clogb2__(input integer depth);
         begin
 

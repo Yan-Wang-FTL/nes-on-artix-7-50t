@@ -11,33 +11,33 @@
 
 module clock_reset_management
     (
-        input  wire sys_100mhz_clk_i,    // Входной сигнал тактирования 100 МГц
-        input  wire sys_main_arstn_i,    // Входной сброс всей системы
-        input  wire sys_nes_arstn_i,     // Входной сброс логики NES
+        input  wire sys_100mhz_clk_i,    // 100 MHz board clock
+        input  wire sys_main_arstn_i,    // System reset input
+        input  wire sys_nes_arstn_i,     // NES reset input
 
-        input  wire sd_clk_full_speed_i, // Переключение частоты тактирования логики работы с SD картой на полную скорость
-        input  wire nes_boot_complete_i, // Образ игры загружен с SD-карты и готов к исполнению
+        input  wire sd_clk_full_speed_i, // Switch the SD controller to full speed
+        input  wire nes_boot_complete_i, // Game image loaded and ready to run
 
-        output wire cpu_clk_o,           // Сигнал тактирования центрального процессора NES 1.789 МГц
-        output wire cpu_mclk_o,          // Сигнал тактирования памяти центрального процессора NES 1.789 МГц (negedge)
-        output wire cpu_rst_o,           // Сигнал синхронизированного сброса центрального процессора NES
+        output wire cpu_clk_o,           // NES CPU clock (1.789 MHz)
+        output wire cpu_mclk_o,          // CPU memory clock (1.789 MHz, opposite phase)
+        output wire cpu_rst_o,           // Synchronized CPU reset
 
-        output wire ppu_clk_o,           // Сигнал тактирования графического процессора NES 5.369 МГц
-        output wire ppu_mclk_o,          // Сигнал тактирования памяти графического процессора NES 5.369 МГц (negedge)
-        output wire ppu_rst_o,           // Сигнал синхронизированного сброса графического процессора NES
+        output wire ppu_clk_o,           // NES PPU clock (5.369 MHz)
+        output wire ppu_mclk_o,          // PPU memory clock (5.369 MHz, opposite phase)
+        output wire ppu_rst_o,           // Synchronized PPU reset
 
-        output wire uart_clk_o,          // Сигнал тактирования контроллера UART 115.200 МГц
-        output wire uart_rst_o,          // Сигнал синхронизированного сброса контроллера UART
+        output wire uart_clk_o,          // UART controller clock
+        output wire uart_rst_o,          // Synchronized UART reset
 
-        output wire vga_clk_o,           // Сигнал тактирования контроллера VGA 25.173 МГц
-        output wire vga_rst_o,           // Сигнал синхронизированного сброса контроллера VGA
+        output wire vga_clk_o,           // VGA pixel clock
+        output wire vga_rst_o,           // Synchronized VGA reset
 
-        output wire ddr2_cntrl_clk_o,    // Сигнал тактирования контроллера DDR памяти 200.000 МГц
-        output wire ddr2_cntrl_rst_o,    // Сигнал синхронизированного сброса DDR памяти
+        output wire ddr2_cntrl_clk_o,    // 200 MHz DDR controller clock
+        output wire ddr2_cntrl_rst_o,    // Synchronized DDR reset
 
-        output wire sd_adjust_clk_o,     // Регулирумый сигнал тактирования контроллера SD-карт 781.250 КГц -> 50.000 МГц
-        output wire sd_full_nobuf_clk_o, // Сигнал тактирования котроллера SD-карт без буфера для мультиплексора
-        output wire sd_rst_o             // Сигнал синхронизированного сброса контроллера SD-карт
+        output wire sd_adjust_clk_o,     // SD controller clock (781.25 kHz during startup, then 50 MHz)
+        output wire sd_full_nobuf_clk_o, // Unbuffered SD clock for the clock mux
+        output wire sd_rst_o             // Synchronized SD controller reset
     );
 
 
@@ -79,10 +79,10 @@ module clock_reset_management
     wire       sd_clk_enable_w;
 
 
-    /* Генерация сигналов тактирования:
-     * clk_out1 — 100.000 МГц для MMCM "clk_wiz_ppu" и контроллера UART,
-     * clk_out2 — 200.000 МГц для контроллера DDR памяти,
-     * clk_out3 — 25.000  МГц для контроллера VGA */
+    /* Generate the main system clocks.
+     * clk_out1 drives the PPU clock generator and UART controller.
+     * clk_out2 supplies the DDR controller at 200 MHz.
+     * clk_out3 supplies the VGA pixel clock. */
     clocking_wizard_main
         clk_wiz_main
         (
@@ -93,17 +93,17 @@ module clock_reset_management
         );
 
 
-    /* Генерация базового (полноскоростного) сигнала тактирования 50.000 МГц
-     * без выходного буфера. Этот сигнал используется для формирования с помощью BUFGCE
-     * буфера регулируемого тактирования контроллера SD-карт и связанной с ним логики
-     * (пониженная частота требуется в процессе инициализации SD-карты), а также для
-     * использования в мультиплексоре тактирования chr_mem_mclk_mux_ctrl блочной памяти
-     * chr_mem в модуле cartridge (тактирование от SD-карты требуется в процессе загрузки данных
-     * в блочную память с SD-карты, после завершения загрузки память тактируется сигналом от PPU).
-     * Такая усложнённая реализация вызвана необходимостью купировать неоптимальное размещение
-     * BUFG-BUFG пары буферов [Place 30-120]. В качестве альтернативного варианта можно было бы
-     * отказаться от мультиплексирования тактирования для памяти chr_mem в модуле cartridge
-     * в пользу её двухпортовости */
+    /* Generate the 50 MHz SD source clock without an output buffer.
+     * Feed this source directly to the BUFGCE so the controller
+     * and loader can run at two speeds. The card needs a slower
+     * clock during initialization and runs at full speed for reads.
+     * The same source also feeds chr_mem_mclk_mux_ctrl in the cartridge.
+     * That mux clocks CHR memory from the SD side during loading
+     * and from the PPU once the image is ready.
+     * Sharing the unbuffered source avoids cascading two global
+     * buffers and the associated placement warning [Place 30-120].
+     * A dual-port CHR memory with separate clocks could eliminate
+     * the clock mux. */
     clocking_wizard_sd
         clk_wiz_sd
         (
@@ -114,9 +114,9 @@ module clock_reset_management
         );
 
 
-    /* Буфер BUFG для сигнала тактирования 50.000 МГц для логики синхронизации
-     * сброса и логики сигнала разрешения работы буфера BUFGCE (регулируемое
-     * тактирование контроллера SD-карт) */
+    /* Keep a free-running 50 MHz clock for reset synchronization
+     * and for generating the BUFGCE enable that controls
+     * the SD controller clock. */
     BUFG
         bufg_sd
         (
@@ -125,7 +125,7 @@ module clock_reset_management
         );
 
 
-    // Буфер BUFG для сигнала обратной связи модуля clk_wiz_sd
+    // Buffer the SD clock generator feedback path
     BUFG
         bufg_sdfb
         (
@@ -134,9 +134,9 @@ module clock_reset_management
         );
 
 
-    /* Генерация сигнала тактирования 5.369 МГц для графического процессора NES,
-     * также является базовой частотой для формирования сигнала тактирования
-     * для центрального процессора NES */
+    /* Generate the 5.369 MHz PPU clock.
+     * The CPU divider also uses this clock
+     * as its input. */
     clocking_wizard_ppu
         clk_wiz_ppu
         (
@@ -146,7 +146,7 @@ module clock_reset_management
         );
 
 
-    // Синхронизация сброса контроллера DDR памяти
+    // Synchronize the DDR controller reset
     reset_synchronizer
         reset_synchronizer_ddr_cntrl
         (
@@ -156,7 +156,7 @@ module clock_reset_management
         );
 
 
-    // Синхронизация сброса контроллера SD-карт
+    // Synchronize the SD controller reset
     reset_synchronizer
         reset_synchronizer_sd
         (
@@ -166,7 +166,7 @@ module clock_reset_management
         );
 
 
-    // Синхронизация сброса контроллера UART
+    // Synchronize the UART reset
     reset_synchronizer
         reset_synchronizer_uart
         (
@@ -176,7 +176,7 @@ module clock_reset_management
         );
 
 
-    // Синхронизация сброса контроллера VGA
+    // Synchronize the VGA reset
     reset_synchronizer
         reset_synchronizer_vga
         (
@@ -186,7 +186,7 @@ module clock_reset_management
         );
 
 
-    // Синхронизация сброса NES
+    // Synchronize the NES reset
     reset_synchronizer
         reset_synchronizer_nes
         (
@@ -196,7 +196,7 @@ module clock_reset_management
         );
 
 
-    // Логика формирования сигнала тактирования 1.789 МГц для центрального процессора NES
+    // Derive the 1.789 MHz CPU clock
     always @(posedge _5mhz369_clk_w)
         begin
             _1mhz789_counter_r     <= _1mhz789_counter_next_w;
@@ -209,12 +209,12 @@ module clock_reset_management
     assign _1mhz789_counter_next_w = (_1mhz789_clk_period_w) ? 2'd0 : _1mhz789_counter_r + 1'b1;
 
 
-    /* Делитель частоты на буфере с сигналом разрешения работы,
-     * сигнал тактирования центрального процессора NES */
+    /* Use a clock buffer with an enable to divide the source
+     * for the NES CPU clock. */
     BUFGCE
         #(
             .SIM_DEVICE  ("7SERIES"             ),
-            .CE_TYPE     ("SYNC"                ) // Значение по умолчанию, для наглядности
+            .CE_TYPE     ("SYNC"                ) // Explicit default value for clarity
         )
         bufgce_cpu
         (
@@ -224,12 +224,12 @@ module clock_reset_management
         );
 
 
-    /* Делитель частоты на буфере с сигналом разрешения работы,
-     * сигнал тактирования памяти центрального процессора NES */
+    /* Use a clock buffer with an enable to divide the source
+     * for the CPU memory clock. */
     BUFGCE
         #(
             .SIM_DEVICE  ("7SERIES"             ),
-            .CE_TYPE     ("SYNC"                ) // Значение по умолчанию, для наглядности
+            .CE_TYPE     ("SYNC"                ) // Explicit default value for clarity
         )
         bufgce_cpu_mem
         (
@@ -239,8 +239,8 @@ module clock_reset_management
         );
 
 
-    /* Логика формирования регулируемого сигнала тактирования (частота 50.000 МГц или 781.250 КГц)
-     * для контроллера SD-карты и связанной с ним логики */
+    /* Select 781.25 kHz or 50 MHz for the SD controller
+     * and the logic that runs alongside it. */
     always @(posedge _50mhz_clk_w)
         if (_50mhz_rst_w) begin
             sd_clk_full_speed_r  <= 1'b0;
@@ -265,16 +265,16 @@ module clock_reset_management
 
     assign sd_clk_enable_w           = (nes_boot_complete_r) ? 1'b0 : sd_clk_select_w;
 
-    // Сброс основной логики NES, зависящий от результата загрузки образа
+    // Hold the NES core in reset until the image loads
     assign nes_arstn_w               = nes_boot_complete_r && sys_nes_arstn_i;
 
 
-    /* Делитель частоты на буфере с сигналом разрешения работы,
-     * сигнал тактирования контроллера SD-карт и связанной с ним логики */
+    /* Use a clock buffer with an enable to divide the source
+     * for the SD controller and its associated logic. */
     BUFGCE
         #(
             .SIM_DEVICE  ("7SERIES"             ),
-            .CE_TYPE     ("SYNC"                ) // Значение по умолчанию, для наглядности
+            .CE_TYPE     ("SYNC"                ) // Explicit default value for clarity
         )
         bufgce_sd
         (
@@ -284,7 +284,7 @@ module clock_reset_management
         );
 
 
-    // Выходы
+    // Outputs
     assign cpu_clk_o           = _1mhz789_clk_w;
     assign cpu_mclk_o          = _1mhz789_mclk_w;
     assign cpu_rst_o           = _5mhz369_rst_w;
@@ -307,7 +307,7 @@ module clock_reset_management
     assign ddr2_cntrl_rst_o    = _200mhz_rst_w;
 
 
-    // Для симуляции
+    // Simulation only
 `ifdef SIMULATION
     initial begin
         _1mhz789_counter_r     = $urandom();

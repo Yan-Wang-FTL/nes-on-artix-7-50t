@@ -55,16 +55,16 @@ module nexys4ddr_fpga_nes_top
     );
 
 
-    // Параметры для UART
+    // UART parameters
     localparam UART_CLK_FREQ_HZ = 100000000;
     localparam UART_BAUDRATE    = 115200;
 
 
-    // Входные сигналы сброса и тактирования
+    // Clock and reset inputs
     wire        sys_main_arstn_w;
     wire        sys_nes_arstn_w;
 
-    // Сигналы тактирования и синхронных сбросов
+    // Clocks and synchronized resets
     wire        cpu_clk_w;
     wire        cpu_mclk_w;
     wire        cpu_rst_w;
@@ -81,22 +81,22 @@ module nexys4ddr_fpga_nes_top
     wire        ddr2_cntrl_clk_w;
     wire        ddr2_cntrl_rst_w;
 
-    // Сигналы логики считывания данных игры с SD-карты
+    // SD game loader signals
     wire        sd_clk_full_speed_w;
     wire        nes_boot_complete_w;
     wire [ 7:0] nes_game_index_w;
 
-    // Физический уровень интерфейса SPI для работы с SD-картами
+    // SD card SPI physical interface
     wire        sd_spi_ncs_val_w;
     wire        sd_spi_ncs_en_w;
     wire        sd_spi_mosi_val_w;
     wire        sd_spi_mosi_en_w;
 
-    // Сигналы и данные аудио
+    // Audio signals and samples
     wire [15:0] apu_output_w;
     wire        dac_output_w;
 
-    // Интерфейс графичесrого процессора NES
+    // NES PPU interface
     wire        ppu_wr_w;
     wire        ppu_rd_w;
     wire [ 2:0] ppu_addr_w;
@@ -108,14 +108,14 @@ module nexys4ddr_fpga_nes_top
     wire [ 8:0] ppu_y_pos_w;
     wire [ 2:0] nametable_layout_w;
 
-    // Интерфейс постоянной памяти картриджа (код игры)
+    // PRG ROM interface for game code
     wire        prg_rom_mclk_w;
     wire        prg_rom_rst_w;
     wire        prg_rom_rd_w;
     wire [14:0] prg_rom_addr_w;
     wire [ 7:0] prg_rom_rd_data_w;
 
-    // Интерфейс оперативной памяти картриджа
+    // Cartridge PRG RAM interface
     wire        prg_ram_mclk_w;
     wire        prg_ram_wr_w;
     wire        prg_ram_rd_w;
@@ -123,7 +123,7 @@ module nexys4ddr_fpga_nes_top
     wire [ 7:0] prg_ram_wr_data_w;
     wire [ 7:0] prg_ram_rd_data_w;
 
-    // Интерфейс памяти графических знаков (тайлов)
+    // CHR interface for tile data
     wire        chr_mem_mclk_w;
     wire        chr_mem_wr_w;
     wire        chr_mem_rd_w;
@@ -131,7 +131,7 @@ module nexys4ddr_fpga_nes_top
     wire [ 7:0] chr_mem_wr_data_w;
     wire [ 7:0] chr_mem_rd_data_w;
 
-    // Интерфейс мапперов
+    // Mapper interface
     wire        mapper_clk_w;
     wire        mapper_rst_w;
     wire        mapper_wr_w;
@@ -139,17 +139,19 @@ module nexys4ddr_fpga_nes_top
     wire [ 7:0] mapper_wr_data_w;
     wire        mapper_irq_w;
 
-    // Сигналы и данные с входных контроллеров NES
+    // NES controller inputs
     wire [ 7:0] device_1_input_w;
     wire [ 7:0] device_2_input_w;
+    wire [ 7:0] input_debug_w;
     wire        devices_swap_sel_w;
     wire        devices_led_sel_w;
 
-    // Сигналы статуса и дебага процессора
+    // CPU status and debug signals
     wire        new_instruction_w;
     wire        state_invalid_w;
 
 
+    // SW0 releases system reset. Press BTNC to restart with a new game selection.
     assign sys_main_arstn_w   = sw_i[0] && ~btnc_i;
     assign aud_sd_o           = sw_i[1];
     assign devices_swap_sel_w = sw_i[2];
@@ -158,6 +160,8 @@ module nexys4ddr_fpga_nes_top
 
     assign sys_nes_arstn_w    = cpu_resetn_i;
 
+    // Check the boot sequence on the board: LED5 = card present, LED6 = card enabled,
+    // LED7 = image loaded, LED1 = CPU released from reset. LED0 shows system reset release.
     assign led_o[   0]        = sys_main_arstn_w;
     assign led_o[   1]        = ~cpu_rst_w;
     assign led_o[   2]        = new_instruction_w;
@@ -167,18 +171,19 @@ module nexys4ddr_fpga_nes_top
     assign led_o[   6]        = ~sd_disable_o;
     assign led_o[   7]        = nes_boot_complete_w;
     assign led_o[15:8]        = (~sys_main_arstn_w) ? nes_game_index_w :
+                                (sw_i[4]) ? input_debug_w : // SW4 selects diagnostics
                                 (devices_led_sel_w) ? device_2_input_w : device_1_input_w;
 
 
-    // Буферы с третьим сосоянием для выходов интерфейса SPI
+    // Tri-state drivers for SPI outputs
     assign sd_spi_mosi_o = (sd_spi_mosi_en_w) ? sd_spi_mosi_val_w : 1'bZ;
     assign sd_spi_ncs_o  = (sd_spi_ncs_en_w ) ? sd_spi_ncs_val_w  : 1'bZ;
 
-    // Буфер с третьим состоянием для выхода ЦАП
+    // Tri-state DAC output driver
     assign aud_pwm_o     = (dac_output_w) ? 1'bZ : 1'b0;
 
 
-    // Логика генерации необходимых в системе сигналов тактирования и синхронизация сбросов
+    // Generate clocks and synchronize resets
     clock_reset_management
         clock_reset_management
         (
@@ -212,16 +217,16 @@ module nexys4ddr_fpga_nes_top
         );
 
 
-    /* Логика картриджа для NES. Непосредственно картридж игры содержит:
-     * постоянную память программы-игры (PRG),
-     * память графических знаков (тайлов) для рендера изображения (CHR)
-     * (в зависимости от конкретной игры может использоваться постоянная ROM или перезаписываемая RAM память),
-     * опционально (так же в зависимости от конкретной игры) может использоваться дополнительная RAM память для
-     * данных игры (в частности использующуюся для сохранений),
-     * логику маппера (так же отличающуюся в зависимости от кокретной игры) для расширения доступного адресного
-     * пространства для кода игры (PRG) и графических данных (CHR).
-     * Помимо логики самого картриджа модуль содержит логику и контроллеры для считывания данных игры с SD-карт и
-     * для работы с DDR памятью, в которую записывается и из которой читается и исполняется код игры (PRG) */
+    /* The cartridge combines the memories and address mapping used by each game.
+     * PRG ROM holds the program that runs on the CPU.
+     * CHR memory supplies tile patterns for the PPU.
+     * Depending on the game, CHR is either ROM or writable RAM.
+     * Some cartridges also provide PRG RAM for working data
+     * or game saves.
+     * The mapper selects which PRG and CHR banks appear
+     * in the address windows visible to the CPU and PPU.
+     * This module also loads the game image from the SD card
+     * and provides access to the PRG bytes stored in DDR. */
     cartridge
         cartridge
         (
@@ -289,8 +294,8 @@ module nexys4ddr_fpga_nes_top
         );
 
 
-    /* Логика микросхемы RP2A03: центральный процессор, аудиопроцессор,
-     * контроллер прямого доступа к процессорной шине */
+    /* The RP2A03 combines the CPU, the audio processing unit
+     * and the DMA controller on the CPU bus. */
     cpu_RP2A03
         cpu
         (
@@ -336,7 +341,7 @@ module nexys4ddr_fpga_nes_top
         );
 
 
-    // Логика микросхемы RP2C02 — графический процессор NES
+    // RP2C02 picture processing unit
     ppu_RP2C02
         ppu
         (
@@ -367,8 +372,8 @@ module nexys4ddr_fpga_nes_top
         );
 
 
-    /* Логика вывода изображения: буфер для преобразования разрешения
-     * изображения NES -> VGA и контроллер VGA */
+    /* Scale the NES frame for VGA output
+     * and generate VGA timing. */
     video_output_controller
         video_output_controller
         (
@@ -389,9 +394,9 @@ module nexys4ddr_fpga_nes_top
         );
 
 
-    /* Логика входных устройств NES ("геймпадов"), в этом качестве выступают
-     * клавиатуры, подключенные через USB <-> PS/2 мост (контроллер 1) и
-     * USB <-> UART мост (контроллер 2) */
+    /* Map keyboard input to two NES controllers.
+     * Controller 1 uses the USB-to-PS/2 bridge.
+     * Controller 2 uses the USB-to-UART bridge. */
     input_devices
         #(
             .UART_CLK_FREQ_HZ   (UART_CLK_FREQ_HZ   ),
@@ -410,12 +415,13 @@ module nexys4ddr_fpga_nes_top
             .ps2_data_i         (ps2_data_i         ),
 
             .devices_swap_sel_i (devices_swap_sel_w ),
+            .input_debug_o      (input_debug_w      ),
             .device_1_input_o   (device_1_input_w   ),
             .device_2_input_o   (device_2_input_w   )
         );
 
 
-    // Логика вывода аудио — цифро-аналоговый преобразователь (дельта-сигма модулятор)
+    // Delta-sigma DAC for audio output
     dsm_dac
         #(
             .DATA_WIDTH         (16                 ),

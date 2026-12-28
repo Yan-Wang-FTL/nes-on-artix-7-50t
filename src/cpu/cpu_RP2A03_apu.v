@@ -8,28 +8,28 @@
 
 module cpu_RP2A03_apu
     (
-        input  wire        clk_i,                 // Сигнал тактирования
-        input  wire        rst_i,                 // Сигнал сброса
+        input  wire        clk_i,                 // Clock
+        input  wire        rst_i,                 // Reset
 
-        input  wire        apu_wr_i,              // Сигнал записи данных в регистры аудиопроцессора
-        input  wire        apu_rd_i,              // Сигнал чтения данных из регистров аудиопроцесора
-        input  wire [ 4:0] apu_addr_i,            // Адрес обращения к регистрам аудиопроцессора
-        input  wire [ 7:0] apu_wr_data_i,         // Записываемые данные в регистры аудиопроцессора
-        output wire [ 7:0] apu_rd_data_o,         // Читаемые данные из регистров аудиопроцессора
+        input  wire        apu_wr_i,              // APU register write enable
+        input  wire        apu_rd_i,              // APU register read enable
+        input  wire [ 4:0] apu_addr_i,            // APU register address
+        input  wire [ 7:0] apu_wr_data_i,         // APU register write data
+        output wire [ 7:0] apu_rd_data_o,         // APU register read data
 
-        input  wire        apu_cycle_i,           // Сигнал синхонизации с процессом
-        output wire [15:0] apu_output_o,          // Выход аудиопроцессора в формате PCM
-        output wire        apu_frame_irq_o,       // Сигнал прерывания от фрейм счётчика
-        output wire        apu_dmc_channel_irq_o, // Сигнал прерывания от DMC канала
+        input  wire        apu_cycle_i,           // CPU synchronization signal
+        output wire [15:0] apu_output_o,          // APU PCM output
+        output wire        apu_frame_irq_o,       // Frame counter IRQ
+        output wire        apu_dmc_channel_irq_o, // DMC IRQ
 
-        output wire        dmc_dma_exe_o,         // Сигнал активности DMC DMA
-        output wire [15:0] dmc_dma_addr_o,        // Сигнал адреса для DMA от DMC канала
-        input  wire        dmc_dma_rd_i,          // Сигнал приема данных DMC от DMA
-        input  wire [ 7:0] dmc_dma_rd_data_i      // Данные для DMC от DMA
+        output wire        dmc_dma_exe_o,         // DMC DMA active
+        output wire [15:0] dmc_dma_addr_o,        // DMA address requested by the DMC
+        input  wire        dmc_dma_rd_i,          // DMA sample valid for the DMC
+        input  wire [ 7:0] dmc_dma_rd_data_i      // DMA sample data for the DMC
     );
 
 
-    // Адреса регистров аудиопроцессора
+    // APU register addresses
     localparam [ 4:0] APU_CONTROL_STATUS_REG_ADDR = 5'h15,
                       FRAME_COUNTER_REG_ADDR      = 5'h17;
 
@@ -39,7 +39,7 @@ module cpu_RP2A03_apu
                       NOISE_CHANNEL_BASE_ADDR     = 3'h3,
                       DMC_CHANNEL_BASE_ADDR       = 3'h4;
 
-    // Стадии фрейма
+    // Frame sequencer steps
     localparam [15:0] FRAME_1ST_STEP_VALUE        = 16'd7456,
                       FRAME_2ND_STEP_VALUE        = 16'd14912,
                       FRAME_3RD_STEP_VALUE        = 16'd22370,
@@ -47,7 +47,7 @@ module cpu_RP2A03_apu
                       FRAME_5TH_STEP_VALUE        = 16'd37280;
 
 
-    // Общие сигналы и регистры аудиопроцессора
+    // Shared APU signals and registers
     reg  [ 1:0] frame_counter_reg_r;
     wire [ 1:0] frame_counter_reg_next_w;
     reg  [ 4:0] apu_control_reg_r;
@@ -63,7 +63,7 @@ module cpu_RP2A03_apu
     wire        apu_status_reg_rd_w;
     wire [ 1:0] channel_regs_addr_w;
 
-    // Сигналы управления счётчиком фреймов
+    // Frame counter control
     reg  [15:0] frame_counter_r;
     wire [15:0] frame_counter_next_w;
     reg         reset_req_r;
@@ -94,7 +94,7 @@ module cpu_RP2A03_apu
     wire        default_quarter_frame_w;
     wire        default_half_frame_w;
 
-    // Сигналы управления каналами
+    // Channel control
     wire        pulse1_channel_enabled_w;
     wire        pulse2_channel_enabled_w;
     wire        triangle_channel_enabled_w;
@@ -102,42 +102,42 @@ module cpu_RP2A03_apu
     wire        dmc_channel_enabled_w;
     wire        dmc_channel_start_w;
 
-    // Сигналы записи данных в регистры каналов
+    // Channel register write enables
     wire        pulse1_channel_regs_wr_w;
     wire        pulse2_channel_regs_wr_w;
     wire        triangle_channel_regs_wr_w;
     wire        noise_channel_regs_wr_w;
     wire        dmc_channel_regs_wr_w;
 
-    // Сигналы активности каналов
+    // Channel activity flags
     wire        pulse1_channel_is_active_w;
     wire        pulse2_channel_is_active_w;
     wire        triangle_channel_is_active_w;
     wire        noise_channel_is_active_w;
     wire        dmc_channel_is_active_w;
 
-    // Сигналы выходов каналов
+    // Channel outputs
     wire [ 3:0] pulse1_channel_output_w;
     wire [ 3:0] pulse2_channel_output_w;
     wire [ 5:0] triangle_channel_output_w;
     wire [ 4:0] noise_channel_output_w;
     wire [ 6:0] dmc_channel_output_w;
 
-    // Сигналы микширования
+    // Mixer signals
     reg  [14:0] apu_output_r;
     wire [14:0] apu_output_next_w;
     wire [15:0] apu_output_dsm_extend_w;
     wire [ 4:0] pulse_channels_output_w;
     wire [ 7:0] tnd_channels_output_w;
 
-    // LUT микширования
+    // Mixer lookup tables
     (* rom_style = "block" *)
     reg  [14:0] pulse_lut_output_r;
     (* rom_style = "block" *)
     reg  [14:0] tnd_lut_output_r;
 
 
-    // Доступ к регистрам аудиопроцессора и его каналов
+    // Access APU and channel registers
     always @(posedge clk_i)
         if (rst_i) begin
             frame_counter_reg_r <= 2'h0;
@@ -181,7 +181,7 @@ module cpu_RP2A03_apu
     assign apu_control_reg_next_w     = (apu_control_reg_wr_w   ) ? apu_wr_data_i[4:0] : apu_control_reg_r;
 
 
-    // Логика фрейм счётчика
+    // Frame counter
     always @(posedge clk_i)
         if (rst_i) begin
             frame_counter_r <= 16'h2;
@@ -253,7 +253,7 @@ module cpu_RP2A03_apu
         endcase
 
 
-    // 1-ый прямоугольный канал аудиопроцессора
+    // Pulse channel 1
     cpu_RP2A03_apu_pulse_channel
         #(
             .SWEEP_COMPLEMENT      ("ones'"                     )
@@ -276,7 +276,7 @@ module cpu_RP2A03_apu
         );
 
 
-    // 2-ой прямоугольный канал аудиопроцессора
+    // Pulse channel 2
     cpu_RP2A03_apu_pulse_channel
         #(
             .SWEEP_COMPLEMENT      ("two's"                     )
@@ -299,7 +299,7 @@ module cpu_RP2A03_apu
         );
 
 
-    // Тругольный канал аудиопроцессора
+    // Triangle channel
     cpu_RP2A03_apu_triangle_channel
         triangle_channel
         (
@@ -319,7 +319,7 @@ module cpu_RP2A03_apu
         );
 
 
-    // Шумовой канал аудиопроцессора
+    // Noise channel
     cpu_RP2A03_apu_noise_channel
         noise_channel
         (
@@ -339,7 +339,7 @@ module cpu_RP2A03_apu
         );
 
 
-    // DMC (семпловый) канал аудиопроцессора
+    // DMC sample channel
     cpu_RP2A03_apu_dmc_channel
         dmc_channel
         (
@@ -364,7 +364,7 @@ module cpu_RP2A03_apu
         );
 
 
-    // Логика "смешивания" данных каналов и формирования PCM выхода
+    // Mix channel outputs into a PCM sample
     always @(posedge clk_i)
         if   (rst_i) apu_output_r <= 15'h0;
         else         apu_output_r <= apu_output_next_w;
@@ -621,7 +621,7 @@ module cpu_RP2A03_apu
         endcase
 
 
-    // Выходы
+    // Outputs
     assign apu_output_o          = apu_output_dsm_extend_w;
     assign apu_rd_data_o         = apu_rd_data_w;
     assign apu_frame_irq_o       = frame_irq_r;

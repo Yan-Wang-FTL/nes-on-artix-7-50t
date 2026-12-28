@@ -1,6 +1,6 @@
 
 /*
- * Description : AxROM (№7) mapper module
+ * Description : AxROM mapper (7)
  * Author      : Deltsov Ignatiy
  * License     : MIT, see LICENSE for details
  */
@@ -8,20 +8,20 @@
 
 module mapper_axrom
     (
-        input  wire        clk_i,                   // Сигнал тактирования
-        input  wire        rst_i,                   // Сигнал сброса
+        input  wire        clk_i,                   // Clock
+        input  wire        rst_i,                   // Reset
 
-        input  wire        mapper_wr_i,             // Сигнал записи в регистры маппера
-        input  wire [ 7:0] mapper_wr_data_i,        // Записываемые данные в регистры маппера
+        input  wire        mapper_wr_i,             // Mapper register write enable
+        input  wire [ 7:0] mapper_wr_data_i,        // Mapper register write data
 
-        input  wire [14:0] prg_rom_addr_i,          // Адрес обращения к постоянной памяти программы картриджа
-        input  wire [12:0] prg_ram_addr_i,          // Адрес обращения к оперативной памяти картриджа
-        input  wire [12:0] chr_mem_addr_i,          // Адрес обращения к видеопамяти картриджа
+        input  wire [14:0] prg_rom_addr_i,          // CPU address within the PRG ROM window
+        input  wire [12:0] prg_ram_addr_i,          // PRG RAM address
+        input  wire [12:0] chr_mem_addr_i,          // CHR address
 
-        output wire [18:0] axrom_prg_rom_addr_o,    // Расширенный адрес обращения к постоянной памяти программы картриджа
-        output wire [14:0] axrom_prg_ram_addr_o,    // Расширенный адрес обращения к оперативной памяти картриджа
-        output wire [17:0] axrom_chr_mem_addr_o,    // Расширенный адрес обращения к видеопамяти картриджа
-        output wire [ 2:0] axrom_nametable_layout_o // Используемая организация оперативной видеопамяти
+        output wire [18:0] axrom_prg_rom_addr_o,    // Mapped PRG ROM address
+        output wire [14:0] axrom_prg_ram_addr_o,    // Mapped PRG RAM address
+        output wire [17:0] axrom_chr_mem_addr_o,    // Mapped CHR address
+        output wire [ 2:0] axrom_nametable_layout_o // Nametable layout
     );
 
 

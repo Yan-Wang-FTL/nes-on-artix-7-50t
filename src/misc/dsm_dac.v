@@ -8,15 +8,15 @@
 
 module dsm_dac
     #(
-        parameter DATA_WIDTH = 16,            // Разрядность входного сэмпла
-        parameter DSM_ORDER  = 1              // Порядок (стадии) ЦАП, может быть 1 или 2
+        parameter DATA_WIDTH = 16,            // Input sample width
+        parameter DSM_ORDER  = 1              // DAC order (one or two stages)
     )
     (
-        input  wire                  clk_i,   // Сигнал тактирования
-        input  wire                  rst_i,   // Сигнал сброса
+        input  wire                  clk_i,   // Clock
+        input  wire                  rst_i,   // Reset
 
-        input  wire [DATA_WIDTH-1:0] input_i, // Входной сэмпл
-        output wire                  output_o // Выход ЦАП
+        input  wire [DATA_WIDTH-1:0] input_i, // Input sample
+        output wire                  output_o // DAC output
     );
 
 

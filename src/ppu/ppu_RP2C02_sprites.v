@@ -8,40 +8,40 @@
 
 module ppu_RP2C02_sprites
     (
-        input  wire        clk_i,                       // Сигнал тактирования
-        input  wire        rst_i,                       // Сигнал сброса
+        input  wire        clk_i,                       // Clock
+        input  wire        rst_i,                       // Reset
 
-        input  wire [ 8:0] x_pos_i,                     // Горизонтальная координата рендеринга
-        input  wire [ 8:0] y_pos_i,                     // Вертикальная координата рендеринга
+        input  wire [ 8:0] x_pos_i,                     // Horizontal rendering position
+        input  wire [ 8:0] y_pos_i,                     // Vertical rendering position
 
-        input  wire [ 7:0] pattern_table_data_i,        // Данные из видеопамяти на картридже (тайлы)
-        output wire [13:0] sp_pattern_table_addr_o,     // Адрес для видеопамяти на картридже
-        output wire        sp_get_pattern_table_data_o, // Сигнал считывания данных из видеопамяти на картридже
-        output wire        sp_is_pattern_fetching_o,    // Сигнал для арбитража доступа к видеопамяти на картридже
+        input  wire [ 7:0] pattern_table_data_i,        // Tile pattern data from CHR memory
+        output wire [13:0] sp_pattern_table_addr_o,     // CHR address
+        output wire        sp_get_pattern_table_data_o, // CHR read enable
+        output wire        sp_is_pattern_fetching_o,    // CHR access arbitration
 
-        input  wire [ 7:0] sp_oam_data_i,               // Данные из первичной памяти спрайтов переднего фона
-        output wire [ 7:0] sp_oam_addr_o,               // Адрес для первичной памяти спрайтов переднего фона
-        output wire        sp_evaluation_in_progress_o, // Извлечение данных из первичной памяти спрайтов в процессе
+        input  wire [ 7:0] sp_oam_data_i,               // Primary OAM data
+        output wire [ 7:0] sp_oam_addr_o,               // Primary OAM address
+        output wire        sp_evaluation_in_progress_o, // Primary OAM fetch in progress
 
-        input  wire        ppu_render_enabled_i,        // Общий рендеринг включен
-        input  wire        ppu_rendering_lines_i,       // Координаты рендеринга внутри видимой области
-        input  wire        ppu_is_rendering_i,          // Рендеринг в процессе (ppu_render_enabled_i && ppu_rendering_lines_i)
+        input  wire        ppu_render_enabled_i,        // Rendering enabled
+        input  wire        ppu_rendering_lines_i,       // Coordinates inside the visible area
+        input  wire        ppu_is_rendering_i,          // Rendering active (ppu_render_enabled_i && ppu_rendering_lines_i)
 
-        input  wire        sp_render_enabled_i,         // Рендеринг переднего фона включен
-        input  wire [ 3:0] sp_x_pos_drawing_start_i,    // Горизонтальная координата начала рендеринга переднего фона
-        input  wire        sp_size_mode_i,              // Выбор размера спрайтов
-        input  wire        sp_pattern_table_select_i,   // Выбор банка видеопамяти на картридже с тайлами для рендеринга
-        input  wire [ 1:0] bg_pattern_index_i,          // Сигнал, информирующий о непрозрачности текущего пикселя заднего фона
+        input  wire        sp_render_enabled_i,         // Sprite rendering enabled
+        input  wire [ 3:0] sp_x_pos_drawing_start_i,    // First visible sprite column
+        input  wire        sp_size_mode_i,              // Sprite size selection
+        input  wire        sp_pattern_table_select_i,   // Pattern table selection
+        input  wire [ 1:0] bg_pattern_index_i,          // Current background pixel is opaque
 
-        output wire        sp_priority_o,               // Сигнал приоритета пикселя переднего фона
-        output wire        sp0_hit_o,                   // Сигнал-флаг попадания в "нулевой" спрайт
-        output wire        sp_overflow_flag_o,          // Сигнал-флаг о переполнении вторичной памяти спрайтов
+        output wire        sp_priority_o,               // Sprite pixel priority
+        output wire        sp0_hit_o,                   // Sprite zero hit flag
+        output wire        sp_overflow_flag_o,          // Secondary OAM overflow flag
 
-        output wire [ 3:0] sp_pixel_index_o             // Выходной пиксель логики рендера переднего фона
+        output wire [ 3:0] sp_pixel_index_o             // Sprite pixel
     );
 
 
-    // Состояния конечного автомата
+    // State machine encodings
     localparam [4:0] IDLE                               = 0,
                      INIT_SOAM_READ                     = 1,
                      INIT_SOAM_WRITE                    = 2,
@@ -64,7 +64,7 @@ module ppu_RP2C02_sprites
                      FETCH_TILE_PATTERN_HIGH_GET_DATA   = 19;
 
 
-    // Конечный автомат
+    // State machine
     reg  [ 4:0] state_r;
     reg  [ 4:0] state_next_r;
 
@@ -86,7 +86,7 @@ module ppu_RP2C02_sprites
     wire        get_x_coord_data_st_w;
     wire        get_pattern_high_data_st_w;
 
-    // Доступ к данным и памяти
+    // Data and memory access
     reg  [ 8:0] oam_addr_r;
     reg  [ 8:0] oam_addr_next_r;
     reg  [ 4:0] soam_addr_r;
@@ -127,7 +127,7 @@ module ppu_RP2C02_sprites
     wire [ 7:0] pattern_table_data_flipped_w;
     reg  [ 7:0] pattern_data_r;
 
-    // Рендер
+    // Rendering
     wire        sp_visible_lines_w;
     wire        sp_visible_dots_w;
     wire        sp_rendering_dots_w;
@@ -196,7 +196,7 @@ module ppu_RP2C02_sprites
     reg  [ 1:0] palette_index_data_r        [7:0];
     wire        is_opaque_w                 [7:0];
 
-    // Выходной пиксель
+    // Output pixel
     reg  [ 3:0] frontmost_index_data_r;
     wire [ 3:0] frontmost_pixel_index_w;
     wire [ 1:0] frontmost_pattern_w;
@@ -222,7 +222,7 @@ module ppu_RP2C02_sprites
     assign sp_is_pattern_fetching_w   = ppu_is_rendering_i && sp_pattern_fetching_dots_w;
 
 
-    // Логика конечного автомата
+    // State machine logic
     always @(posedge clk_i)
         if   (rst_i) state_r <= IDLE;
         else         state_r <= state_next_r;
@@ -305,7 +305,7 @@ module ppu_RP2C02_sprites
     assign get_pattern_high_data_st_w = (state_r      == FETCH_TILE_PATTERN_HIGH_GET_DATA);
 
 
-    // Логика памяти спрайтов отдельной строки (вторичная память спрайтов)
+    // Secondary OAM for the current scanline
     always @(posedge clk_i)
         if (rst_i) begin
             oam_addr_r          <= 9'h0;
@@ -387,7 +387,7 @@ module ppu_RP2C02_sprites
         endcase
 
 
-    // Логика флагов и сигналов управления рендером
+    // Rendering flags and controls
     always @(posedge clk_i)
         if (rst_i) begin
             sp0_hit_r        <= 1'b0;
@@ -474,7 +474,7 @@ module ppu_RP2C02_sprites
         endcase
 
 
-    // Логика считывания данных тайлов из видеопамяти картриджа
+    // Fetch sprite patterns from CHR memory
     always @(posedge clk_i)
         sp_pattern_table_addr_r <= sp_pattern_table_addr_next_r;
 
@@ -519,7 +519,7 @@ module ppu_RP2C02_sprites
         else                       pattern_data_r = pattern_table_data_i;
 
 
-    // Непосредственно рендер переднего плана
+    // Render sprite pixels
     generate
         for (genvar s = 0; s < 8; s = s + 1) begin: sprites
 
@@ -611,7 +611,7 @@ module ppu_RP2C02_sprites
     assign frontmost_pattern_w     = frontmost_pixel_index_w[1:0];
 
 
-    // Выходы
+    // Outputs
     assign sp_pattern_table_addr_o     = sp_pattern_table_addr_r;
     assign sp_get_pattern_table_data_o = sp_get_pattern_table_data_w;
     assign sp_is_pattern_fetching_o    = sp_is_pattern_fetching_w;

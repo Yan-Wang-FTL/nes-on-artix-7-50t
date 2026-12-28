@@ -8,22 +8,22 @@
 
 module single_port_no_change_ram
     #(
-        parameter DATA_WIDTH = 8,                        // Ширина данных
-        parameter RAM_DEPTH  = 64,                       // Объём (глубина) памяти
-        parameter RAM_STYLE  = "block",                  // Архитектура "block" или "distributed"
-        parameter INIT_FILE  = "",                       // Файл инициализации начальных значений
-        parameter INIT_VAL   = 1'bx,                     /* Начальные значения битов, если нет файла инициализации,
-                                                          * 1'b0 или 1'b1, если 1'bx — не инициализировать память */
-        parameter SIMULATION = "FALSE"                   /* Рандомизировать значения в симуляции, если INIT_VAL == 1'bx,
-                                                          * "TRUE" или "FALSE" */
+        parameter DATA_WIDTH = 8,                        // Data width in bits
+        parameter RAM_DEPTH  = 64,                       // Memory depth in words
+        parameter RAM_STYLE  = "block",                  // RAM implementation ("block" or "distributed")
+        parameter INIT_FILE  = "",                       // Memory initialization file
+        parameter INIT_VAL   = 1'bx,                     /* Default bit value when no initialization file is supplied.
+                                                          * Use 1'b0 or 1'b1 to fill memory, or 1'bx to leave it uninitialized. */
+        parameter SIMULATION = "FALSE"                   /* Randomize simulation contents when INIT_VAL == 1'bx.
+                                                          * Select "TRUE" or "FALSE". */
     )
     (
-        input  wire                             clka_i,  // Сигнал тактирования
-        input  wire [__clogb2__(RAM_DEPTH)-1:0] addra_i, // Адрес
-        input  wire                             rda_i,   // Чтение
-        input  wire                             wra_i,   // Запись
-        input  wire [           DATA_WIDTH-1:0] dina_i,  // Входные данные для записи
-        output wire [           DATA_WIDTH-1:0] douta_o  // Выходные данные для чтения
+        input  wire                             clka_i,  // Clock
+        input  wire [__clogb2__(RAM_DEPTH)-1:0] addra_i, // Address
+        input  wire                             rda_i,   // Read enable
+        input  wire                             wra_i,   // Write enable
+        input  wire [           DATA_WIDTH-1:0] dina_i,  // Write data
+        output wire [           DATA_WIDTH-1:0] douta_o  // Read data
     );
 
 

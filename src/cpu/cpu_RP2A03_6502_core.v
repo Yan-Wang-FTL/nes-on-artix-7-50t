@@ -8,24 +8,24 @@
 
 module cpu_RP2A03_6502_core
     (
-        input  wire        clk_i,             // Сигнал тактирования
-        input  wire        mclk_i,            // Сигнал тактирования (negedge)
-        input  wire        rst_i,             // Сигнал сброса
+        input  wire        clk_i,             // Clock
+        input  wire        mclk_i,            // Falling-edge clock
+        input  wire        rst_i,             // Reset
 
-        input  wire        halt_i,            // Останов ядра от логики ПДП
+        input  wire        halt_i,            // DMA stall request
 
-        input  wire        ppu_nmi_i,         // Прерывание от графического процессора
-        input  wire        apu_frame_irq_i,   // Прерывание от счётчика фреймов аудиопроцессора
-        input  wire        apu_dmc_irq_i,     // Прерывание от DMC канала аудиопроцессора
-        input  wire        mapper_irq_i,      // Прерывание от мапперов
+        input  wire        ppu_nmi_i,         // PPU interrupt
+        input  wire        apu_frame_irq_i,   // APU frame counter IRQ
+        input  wire        apu_dmc_irq_i,     // APU DMC IRQ
+        input  wire        mapper_irq_i,      // Mapper IRQ
 
-        output wire        cpu_wr_o,          // Сигал записи на процессорной шине, "1" — запись, "0" — чтение
-        output wire [15:0] cpu_addr_o,        // Адрес обращения на процессорной шине
-        output wire [ 7:0] cpu_wr_data_o,     // Записываемые данные на процессорной шине
-        input  wire [ 7:0] cpu_rd_data_i,     // Читаемые данные на процессорной шине
+        output wire        cpu_wr_o,          // CPU bus direction (1 = write, 0 = read)
+        output wire [15:0] cpu_addr_o,        // CPU bus address
+        output wire [ 7:0] cpu_wr_data_o,     // CPU bus write data
+        input  wire [ 7:0] cpu_rd_data_i,     // CPU bus read data
 
-        output wire        new_instruction_o, // Дебаг, сигнал выборки новой операции
-        output wire        state_invalid_o    // Дебаг, сигнал невалидности текущего состояния конечного автомата
+        output wire        new_instruction_o, // Debug instruction fetch indicator
+        output wire        state_invalid_o    // Debug flag for an invalid state
     );
 
 
@@ -239,7 +239,7 @@ module cpu_RP2A03_6502_core
                      INVALID_STATE                 = 6'd41;
 
 
-    // Адреса регистров
+    // Register addresses
     localparam [3:0] AC_REG_ADDR        = 4'h0,
                      XI_REG_ADDR        = 4'h1,
                      YI_REG_ADDR        = 4'h2,
@@ -251,7 +251,7 @@ module cpu_RP2A03_6502_core
                      CPU_HADDR_REG_ADDR = 4'h8;
 
 
-    // Операции АЛУ
+    // ALU operations
     localparam [2:0] ALU_NOP = 3'h0,
                      ALU_ADD = 3'h1,
                      ALU_AND = 3'h2,
@@ -262,7 +262,7 @@ module cpu_RP2A03_6502_core
                      ALU_SR  = 3'h7;
 
 
-    // Сигналы конечного автомата
+    // State machine signals
     reg  [ 5:0] state_r;
     reg  [ 5:0] state_next_r;
     wire        fetch_instr_ns_w;
@@ -274,7 +274,7 @@ module cpu_RP2A03_6502_core
     wire        fetch_operand_ns_w;
     wire        invalid_state_ns_w;
 
-    // Сигналы декодера-парсера инструкций
+    // Instruction decoder signals
     reg  [ 5:0] opcode_r;
     reg  [ 5:0] opcode_next_r;
     reg  [ 5:0] opcode_decoded_r;
@@ -292,12 +292,12 @@ module cpu_RP2A03_6502_core
     reg         branch_condition_r;
     wire        new_instruction_w;
 
-    // Сигналы регистрового файла
+    // Register file signals
     reg  [ 7:0] register_r       [8:0];
     wire [ 7:0] register_reset_w [8:0];
     wire [ 7:0] register_next_w  [8:0];
     wire        reg_sel_w        [8:0];
-    // Текущие (защёлкнутые) состояния регистров на каждом такте
+    // Current register values latched on the clock edge
     wire [ 7:0] ac_reg_w;
     wire [ 7:0] xi_reg_w;
     wire [ 7:0] yi_reg_w;
@@ -316,7 +316,7 @@ module cpu_RP2A03_6502_core
     wire        i_status_bit_w;
     wire        z_status_bit_w;
     wire        c_status_bit_w;
-    // Обновлённые (вычисленные) состояния регистров на каждом такте
+    // Next register values computed for this cycle
     wire        pc_is_incred_fetch_op_w;
     wire        pc_is_incred_read_dummy_w;
     wire [15:0] pc_sp_reg_updater_w;
@@ -336,7 +336,7 @@ module cpu_RP2A03_6502_core
     reg         u_status_bit_next_r;
     reg         d_status_bit_next_r;
 
-    // Сигналы логики управления процессорной шиной
+    // CPU bus control signals
     reg         cpu_wr_r;
     reg  [15:0] cpu_addr_r;
     wire [ 7:0] cpu_wr_data_w;
@@ -355,7 +355,7 @@ module cpu_RP2A03_6502_core
     wire        use_eff_addr_w;
     wire        use_zp_addr_w;
 
-    // Сигналы логики АЛУ
+    // ALU signals
     reg         reg_wr_r;
     wire [ 7:0] reg_wr_data_w;
     reg  [ 3:0] dst_reg_addr_r;
@@ -368,7 +368,7 @@ module cpu_RP2A03_6502_core
     reg  [ 7:0] alu_result_r;
     reg  [ 8:0] alu_buffer_r;
 
-    // Сигналы логики прерываний
+    // Interrupt signals
     reg         nmi_r;
     reg         nmi_posedge_r;
     reg         nmi_posedge_next_r;
@@ -395,7 +395,7 @@ module cpu_RP2A03_6502_core
     wire        nmi_polling_w;
     wire        irq_polling_w;
 
-    // Сигналы исправления адреса при пересечении страницы
+    // Address correction on page crossings
     reg         fixing_pch_r;
     wire        fixing_pch_next_w;
     reg         fixing_haddr_r;
@@ -407,7 +407,7 @@ module cpu_RP2A03_6502_core
     wire        fixing_pch_rel_cond_w;
 
 
-    // Отдельно использующиеся состояния конечного автомата
+    // Individual state flags
     assign fetch_instr_ns_w                   = (state_next_r == FETCH_INSTR);
     assign fetch_instr_writeback_reg_ns_w     = (state_next_r == FETCH_INSTR_WRITEBACK_REG);
     assign fetch_pch_interrupt_reset_ns_w     = (state_next_r == FETCH_PCH_INTERRUPT_RESET);
@@ -420,7 +420,7 @@ module cpu_RP2A03_6502_core
     assign new_instruction_w                  = fetch_instr_ns_w || fetch_instr_writeback_reg_ns_w;
 
 
-    // Логика контроллера прерываний
+    // Interrupt controller
     always @(posedge clk_i)
         if (rst_i) begin
             nmi_received_r <= 1'b0;
@@ -508,8 +508,8 @@ module cpu_RP2A03_6502_core
         endcase
 
 
-    /* Декодер входящих инструкций.
-     * Здсь просто разделяем инструкцию на тип операции и адресный режим */
+    /* Decode the opcode into two fields.
+     * Identify the operation and its addressing mode. */
     always @(posedge clk_i)
         if (rst_i) begin
             opcode_r         <= RST;
@@ -1463,7 +1463,7 @@ module cpu_RP2A03_6502_core
         endcase
 
 
-    // Переходы конечного автомата реализованы в соответствии с https://www.nesdev.org/6502_cpu.txt
+    // State transitions follow https://www.nesdev.org/6502_cpu.txt
     always @(posedge clk_i)
         if      (rst_i  ) state_r <= CPU_RESET;
         else if (~halt_i) state_r <= state_next_r;
@@ -1661,7 +1661,7 @@ module cpu_RP2A03_6502_core
         endcase
 
 
-    // Состояние флага условного перехода
+    // Branch condition
     always @(posedge clk_i)
         if (~halt_i) branch_is_taken_r <= branch_is_taken_next_w;
 
@@ -1681,10 +1681,10 @@ module cpu_RP2A03_6502_core
         endcase
 
 
-    /* Подготавливаем сигналы для подачи на АЛУ в зависимсти от текущего состояния и исполняемой операции.
-     * Получаем тип АЛУ операции, входы АЛУ, флаг записи результата в регистровый файл и адресное пространство,
-     * в какой регистр пишем результат.
-     * Для разных операции какие-то сигналы могут быть незначащими */
+    /* Select the ALU controls from the current state and instruction.
+     * Choose the operation, operands, write enable and destination register
+     * for result writeback.
+     * Some instructions ignore a subset of these controls. */
     always @(*)
         case (state_next_r)
             READ_DUMMY_BYTE_ACC_IMP,
@@ -1922,7 +1922,7 @@ module cpu_RP2A03_6502_core
                 alu_in_a_r             = cpu_rd_data_i;
                 dst_reg_addr_r         = 4'h0; // Don't care
                 reg_wr_r               = 1'b0;
-                cpu_wr_r               = 1'b0; // Результат остаётся в буфере АЛУ
+                cpu_wr_r               = 1'b0; // Keep the result in the ALU buffer
                 case (opcode_r)
                     ASL: begin
                         alu_op_r       = ALU_SL;
@@ -2126,7 +2126,7 @@ module cpu_RP2A03_6502_core
     assign index_reg_data_w = (use_x_reg_r) ? xi_reg_w : yi_reg_w;
 
 
-    // Обновление буферных регистров адреса
+    // Update the address buffers
     always @(*)
         case (state_next_r)
             FETCH_POINT_ADDR,
@@ -2154,7 +2154,7 @@ module cpu_RP2A03_6502_core
         endcase
 
 
-    // Вычисление нового значения счётчика инструкций и указателя стека
+    // Compute the next program counter and stack pointer
     assign pc_is_incred_fetch_op_w   = ~hw_interrupt_received_w;
     assign pc_is_incred_read_dummy_w = brk_received_r;
     assign pc_sp_reg_updater_w       = pc_sp_reg_r + pc_sp_upd_val_r;
@@ -2207,7 +2207,7 @@ module cpu_RP2A03_6502_core
         endcase
 
 
-    // Обновление счётчика инструкций
+    // Update the program counter
     always @(*)
         case (state_next_r)
 
@@ -2239,7 +2239,7 @@ module cpu_RP2A03_6502_core
         endcase
 
 
-    // Обновление указателя стека
+    // Update the stack pointer
     always @(*)
         case (state_next_r)
 
@@ -2256,7 +2256,7 @@ module cpu_RP2A03_6502_core
         endcase
 
 
-    // Обновление флагов процессора в зависимости от результатов операции на АЛУ
+    // Update CPU flags from the ALU result
     always @(*)                           ps_reg_next_r = {n_status_bit_next_r, v_status_bit_next_r, u_status_bit_next_r,
                                                            b_status_bit_next_r, d_status_bit_next_r, i_status_bit_next_r,
                                                            z_status_bit_next_r, c_status_bit_next_r};
@@ -2434,7 +2434,7 @@ module cpu_RP2A03_6502_core
         endcase
 
 
-    // Логика АЛУ
+    // ALU logic
     always @(*)
         case (alu_op_r)
 
@@ -2463,7 +2463,7 @@ module cpu_RP2A03_6502_core
     assign reg_wr_data_w = alu_result_r;
 
 
-    // Логика регистрового файла
+    // Register file
     generate
         for (genvar i = 0; i < 9; i = i + 1) begin: register_file
 
@@ -2535,7 +2535,7 @@ module cpu_RP2A03_6502_core
     assign pc_reg_w        = {pch_reg_w, pcl_reg_w};
 
 
-    // Логика управления адресом на процессорной шине
+    // Drive the CPU address bus
     always @(*)
         case (state_next_r)
             DO_OPERATION, WRITE_REG_TO_EFADDR,
@@ -2640,7 +2640,7 @@ module cpu_RP2A03_6502_core
         end
 
 
-    //Выходы
+    //Outputs
     assign cpu_addr_o        = cpu_addr_r;
     assign cpu_wr_o          = cpu_wr_r;
     assign cpu_wr_data_o     = cpu_wr_data_w;

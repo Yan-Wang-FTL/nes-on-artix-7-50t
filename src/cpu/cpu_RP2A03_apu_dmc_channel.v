@@ -8,48 +8,48 @@
 
 module cpu_RP2A03_apu_dmc_channel
     (
-        input  wire        clk_i,                  // Сигнал тактирования
-        input  wire        rst_i,                  // Сигнал сброса
+        input  wire        clk_i,                  // Clock
+        input  wire        rst_i,                  // Reset
 
-        input  wire        channel_regs_wr_i,      // Сигнал записи данных в регистры канала
-        input  wire [ 1:0] channel_regs_addr_i,    // Адрес регистра для записи
-        input  wire [ 7:0] channel_regs_wr_data_i, // Записываемые данные в регистры канала
+        input  wire        channel_regs_wr_i,      // Channel register write enable
+        input  wire [ 1:0] channel_regs_addr_i,    // Write register address
+        input  wire [ 7:0] channel_regs_wr_data_i, // Channel register write data
 
-        input  wire        channel_start_i,        // Сигнал старта канала
-        input  wire        channel_enabled_i,      // Сигнал - "канал включен"
-        input  wire        channel_irq_clear_i,    // Сигнал сброса прерывания
-        output wire        channel_is_active_o,    // Сигнал - "канал активен"
-        output wire [ 6:0] channel_output_o,       // Выход канала
-        output wire        channel_irq_o,          // Сигнал прерывания от канала
+        input  wire        channel_start_i,        // Start the channel
+        input  wire        channel_enabled_i,      // Channel enabled
+        input  wire        channel_irq_clear_i,    // Clear the interrupt
+        output wire        channel_is_active_o,    // Channel active
+        output wire [ 6:0] channel_output_o,       // Channel output
+        output wire        channel_irq_o,          // Channel IRQ
 
-        output wire        dmc_dma_exe_o,          // Сигнал активности DMA
-        output wire [15:0] dmc_dma_addr_o,         // Сигнал адреса для DMA
-        input  wire        dmc_dma_rd_i,           // Сигнал приема данных от DMA
-        input  wire [ 7:0] dmc_dma_rd_data_i       // Данные от DMA
+        output wire        dmc_dma_exe_o,          // DMA active
+        output wire [15:0] dmc_dma_addr_o,         // DMA address
+        input  wire        dmc_dma_rd_i,           // DMA data valid
+        input  wire [ 7:0] dmc_dma_rd_data_i       // DMA data
     );
 
 
-    // Адреса регистров канала
+    // Channel register addresses
     localparam [1:0] CONTROL_REG_ADDR        = 2'h0,
                      DIRECT_LOAD_REG_ADDR    = 2'h1,
                      SAMPLE_ADDRESS_REG_ADDR = 2'h2,
                      SAMPLE_LENGTH_REG_ADDR  = 2'h3;
 
-    // Границы допустимых значений при обновлении DPCM выхода
+    // Bounds for DPCM output updates
     localparam [6:0] DPCM_OUTPUT_UPDATE_THRESHOLD_LOW  = 7'd1,
                      DPCM_OUTPUT_UPDATE_THRESHOLD_HIGH = 7'd126,
                      DPCM_OUTL                         = DPCM_OUTPUT_UPDATE_THRESHOLD_LOW,
                      DPCM_OUTH                         = DPCM_OUTPUT_UPDATE_THRESHOLD_HIGH;
 
 
-    // Регистры канала
+    // Channel registers
     wire        control_reg_wr_w;
     wire        direct_load_reg_wr_w;
     wire        sample_address_reg_wr_w;
     wire        sample_length_reg_wr_w;
     wire        channel_disabled_w;
 
-    // Сигналы уравления каналом и его данными
+    // Channel control and data signals
     reg  [ 7:0] addr_value_r;
     wire [ 7:0] addr_value_next_w;
     reg  [ 7:0] length_value_r;
@@ -85,7 +85,7 @@ module cpu_RP2A03_apu_dmc_channel
     wire        dmc_dma_exe_w;
     wire [15:0] dmc_dma_addr_w;
 
-    // Сигналы генерации выхода канала
+    // Channel output signals
     reg  [ 8:0] timer_r;
     wire [ 8:0] timer_next_w;
     reg  [ 2:0] bits_counter_r;
@@ -109,14 +109,14 @@ module cpu_RP2A03_apu_dmc_channel
     reg  [ 8:0] timer_value_r;
 
 
-    // Декодирование доступа к регистрам
+    // Decode register accesses
     assign control_reg_wr_w        = channel_regs_wr_i && (channel_regs_addr_i == CONTROL_REG_ADDR);
     assign direct_load_reg_wr_w    = channel_regs_wr_i && (channel_regs_addr_i == DIRECT_LOAD_REG_ADDR);
     assign sample_address_reg_wr_w = channel_regs_wr_i && (channel_regs_addr_i == SAMPLE_ADDRESS_REG_ADDR);
     assign sample_length_reg_wr_w  = channel_regs_wr_i && (channel_regs_addr_i == SAMPLE_LENGTH_REG_ADDR);
 
 
-    // Уравление данными канала
+    // Manage channel data
     always @(posedge clk_i)
         if (rst_i) begin
             addr_value_r    <= 8'h0;
@@ -209,7 +209,7 @@ module cpu_RP2A03_apu_dmc_channel
         endcase
 
 
-    // Генерация выходного значения канала
+    // Generate the channel output
     always @(posedge clk_i)
         if (rst_i) begin
             output_r       <= 7'h0;
@@ -281,7 +281,7 @@ module cpu_RP2A03_apu_dmc_channel
         endcase
 
 
-    // Выходы
+    // Outputs
     assign channel_is_active_o = sample_data_remains_w;
     assign channel_output_o    = output_r;
     assign channel_irq_o       = irq_r;

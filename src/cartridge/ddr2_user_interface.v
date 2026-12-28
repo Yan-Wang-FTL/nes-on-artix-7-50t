@@ -8,46 +8,46 @@
 
 module ddr2_user_interface
     (
-        output wire [12:0] ddr2_addr_o,        // Линии адреса DDR памяти
-        output wire [ 2:0] ddr2_ba_o,          // Линии адреса банка DDR памяти
-        output wire        ddr2_ras_n_o,       // Линия команды DDR памяти "row address strobe"
-        output wire        ddr2_cas_n_o,       // Линия команды DDR памяти "column address strobe"
-        output wire        ddr2_we_n_o,        // Линия команды DDR памяти "write enable"
-        output wire [ 0:0] ddr2_ck_p_o,        // Дифференциальный вход сигнала тактирования DDR памяти
-        output wire [ 0:0] ddr2_ck_n_o,        // Дифференциальный вход сигнала тактирования DDR памяти
-        output wire [ 0:0] ddr2_cke_o,         // Линия активации тактирования DDR памяти
-        output wire [ 0:0] ddr2_cs_n_o,        // Линия выбора DDR памяти "chip select"
-        output wire [ 1:0] ddr2_dm_o,          // Линии маскирования входных данных DDR памяти
-        output wire [ 0:0] ddr2_odt_o,         // Активация встроенного в память сопротивления для соглосования портов DDR памяти
-        inout  wire [15:0] ddr2_dq_io,         // Линии данных DDR памяти
-        inout  wire [ 1:0] ddr2_dqs_p_io,      // Дифференциальные линии стробирования данных DDR памяти
-        inout  wire [ 1:0] ddr2_dqs_n_io,      // Дифференциальные линии стробирования данных DDR памяти
+        output wire [12:0] ddr2_addr_o,        // DDR address
+        output wire [ 2:0] ddr2_ba_o,          // DDR bank address
+        output wire        ddr2_ras_n_o,       // Row address strobe
+        output wire        ddr2_cas_n_o,       // Column address strobe
+        output wire        ddr2_we_n_o,        // DDR write enable
+        output wire [ 0:0] ddr2_ck_p_o,        // Differential clock to the DDR device
+        output wire [ 0:0] ddr2_ck_n_o,        // Differential clock to the DDR device
+        output wire [ 0:0] ddr2_cke_o,         // DDR clock enable
+        output wire [ 0:0] ddr2_cs_n_o,        // DDR chip select
+        output wire [ 1:0] ddr2_dm_o,          // DDR write data mask
+        output wire [ 0:0] ddr2_odt_o,         // DDR on-die termination enable
+        inout  wire [15:0] ddr2_dq_io,         // Bidirectional DDR data bus
+        inout  wire [ 1:0] ddr2_dqs_p_io,      // Differential DDR data strobes
+        inout  wire [ 1:0] ddr2_dqs_n_io,      // Differential DDR data strobes
 
-        input  wire        ddr2_cntrl_clk_i,   // Сигнал тактирования контроллера DDR памяти
-        input  wire        ddr2_cntrl_rst_i,   // Сигнал сброса контроллера DDR памяти
+        input  wire        ddr2_cntrl_clk_i,   // DDR controller clock
+        input  wire        ddr2_cntrl_rst_i,   // DDR controller reset
 
-        input  wire        prg_rom_wr_mclk_i,  // Сигнал тактирования для записи постоянной памяти картриджа
-        input  wire        prg_rom_wr_rst_i,   // Сигнас сброса для записи постоянной памяти картриджа (для асинхронного фифо)
-        input  wire        prg_rom_wr_i,       // Сигнал записи данных постоянной памяти картриджа
-        input  wire [ 7:0] prg_rom_wr_data_i,  // Записываемые данные (rom игры) из SD-карты
-        output wire        prg_rom_wr_ready_o, // Контроллер DDR доступен к приёму новых данных
+        input  wire        prg_rom_wr_mclk_i,  // PRG ROM load clock
+        input  wire        prg_rom_wr_rst_i,   // Reset the asynchronous PRG write FIFO
+        input  wire        prg_rom_wr_i,       // PRG ROM write enable
+        input  wire [ 7:0] prg_rom_wr_data_i,  // Game data from the SD card
+        output wire        prg_rom_wr_ready_o, // DDR controller ready for more data
 
-        input  wire        prg_rom_rd_mclk_i,  // Сигнал тактирования для чтения постоянной памяти картриджа
-        input  wire        prg_rom_rd_rst_i,   // Сигнас сброса для чтения постоянной памяти картриджа (для логики кросс-клока)
-        input  wire        prg_rom_rd_i,       // Сигнал чтения данных постоянной памяти картриджа
-        input  wire [18:0] prg_rom_rd_addr_i,  // Адрес обращения к постоянной памяти картриджа
-        output wire [ 7:0] prg_rom_rd_data_o   // Читаемые данные постоянной памяти картриджа
+        input  wire        prg_rom_rd_mclk_i,  // PRG ROM read clock
+        input  wire        prg_rom_rd_rst_i,   // Reset the PRG read clock crossing
+        input  wire        prg_rom_rd_i,       // PRG ROM read enable
+        input  wire [18:0] prg_rom_rd_addr_i,  // PRG ROM address
+        output wire [ 7:0] prg_rom_rd_data_o   // PRG ROM read data
     );
 
 
-    // Сигналы интерфейса контроллера DDR
+    // DDR controller interface signals
     wire        ui_clk_w;
     wire        ui_rst_w;
     wire        cntrl_iface_is_idle_w;
     wire        ui_ddr2_calib_complete_w;
 
-    /* Логика пересечения тактовых доменов
-     * при чтении кода игры процессором */
+    /* Clock domain crossing
+     * for CPU reads during gameplay. */
     wire        rdprg_wd_clk_w;
     wire        rdprg_wd_rst_w;
     wire [18:0] rdprg_wd_data_w;
@@ -58,8 +58,8 @@ module ddr2_user_interface
     wire [18:0] rdprg_rd_data_w;
     wire        rdprg_rd_valid_w;
 
-    /* Логика пересечения тактовых доменов
-     * при записи кода игры при инициализации */
+    /* Clock domain crossing
+     * for PRG writes during boot. */
     wire        wrsd_wd_clk_w;
     wire        wrsd_wd_rst_w;
     wire [ 7:0] wrsd_wd_data_w;
@@ -74,7 +74,7 @@ module ddr2_user_interface
     reg  [18:0] wrsd_rd_address_r;
     wire [18:0] wrsd_rd_address_next_w;
 
-    // Сигналы для интерфейса контроллеа DDR
+    // Requests to the DDR controller
     wire [26:0] ui_wr_address_w;
     wire [ 7:0] ui_wr_data_w;
     wire        ui_wr_request_w;
@@ -84,11 +84,11 @@ module ddr2_user_interface
     wire        ui_rd_data_valid_w;
     wire [ 7:0] ui_rd_data_w;
 
-    // Код игры, прочитанный из DDR памяти
+    // PRG data read from DDR
     reg  [ 7:0] prg_rom_rd_data_r;
     wire [ 7:0] prg_rom_rd_data_next_w;
 
-    // Сигнал готовности DDR к приёму для SD-карты
+    // DDR ready signal for the SD loader
     (* DONT_TOUCH = "TRUE" *)
     reg         ui_ddr2_ready_r;
     wire        ui_ddr2_ready_next_w;
@@ -97,7 +97,7 @@ module ddr2_user_interface
     wire [ 1:0] prg_rom_wr_ready_next_w;
 
 
-    // Логика считывания данных из DDR памяти в процессе исполения кода игры
+    // Read PRG data from DDR during gameplay
     assign rdprg_wd_clk_w   = prg_rom_rd_mclk_i;
     assign rdprg_wd_rst_w   = prg_rom_rd_rst_i;
     assign rdprg_wd_data_w  = prg_rom_rd_addr_i;
@@ -108,7 +108,7 @@ module ddr2_user_interface
     assign rdprg_rd_ready_w = cntrl_iface_is_idle_w;
 
 
-    // Пресечение тактовых доменов для адреса очередной исполяемой инструкции
+    // Transfer the CPU read address into the DDR user clock domain
     cross_clock_path
         #(
             .DATA_WIDTH           (19                      ),
@@ -130,8 +130,8 @@ module ddr2_user_interface
         );
 
 
-    /* Логика записи данных в DDR память при её инициализации кодом игры,
-     * прочитанным из SD-карты */
+    /* Initialize DDR with PRG bytes
+     * from the SD card. */
     assign wrsd_wd_clk_w   = prg_rom_wr_mclk_i;
     assign wrsd_wd_rst_w   = prg_rom_wr_rst_i;
     assign wrsd_wd_data_w  = prg_rom_wr_data_i;
@@ -154,7 +154,7 @@ module ddr2_user_interface
     assign wrsd_rd_address_next_w = wrsd_rd_address_r + wrsd_rd_valid_r;
 
 
-    // Пресечение тактовых доменов для данных очередной инструкции, загружаемой с SD-карты
+    // Pass incoming PRG data through the asynchronous FIFO
     async_fifo
         #(
             .DATA_WIDTH           (8                       ),
@@ -176,7 +176,7 @@ module ddr2_user_interface
         );
 
 
-    // Подготовленные сигналы для интерфеса контроллера DDR
+    // Assemble DDR interface requests
     assign ui_wr_address_w = {8'h0, wrsd_rd_address_r};
     assign ui_wr_data_w    = wrsd_rd_data_w;
     assign ui_wr_request_w = wrsd_rd_valid_r;
@@ -185,7 +185,7 @@ module ddr2_user_interface
     assign ui_rd_request_w = rdprg_rd_valid_w;
 
 
-    // Интерфейс контроллера DDR
+    // DDR controller interface
     ddr2_controller_interface
         ddr2_controller_interface
         (
@@ -223,14 +223,16 @@ module ddr2_user_interface
         );
 
 
-    // Защёлкивание прочитанных из DDR инструкций в процессе исполнения кода игры
+    // Hold the last valid PRG data between DDR responses
     always @(posedge ui_clk_w)
         prg_rom_rd_data_r <= prg_rom_rd_data_next_w;
 
+    // The DDR interface only guarantees data during a valid response.
+    // Keep the previous byte available between responses.
     assign prg_rom_rd_data_next_w = (ui_rd_data_valid_w) ? ui_rd_data_w : prg_rom_rd_data_r;
 
 
-    // Перемещение сигнала готовности DDR к новому блоку данных в тактовый домен контроллера SD-карты
+    // Synchronize readiness for the next block into the SD clock domain
     always @(posedge ui_clk_w)
         if (ui_rst_w) begin
             ui_ddr2_ready_r    <= 1'b0;
@@ -249,7 +251,7 @@ module ddr2_user_interface
     assign prg_rom_wr_ready_next_w = {prg_rom_wr_ready_r[0], ui_ddr2_ready_r};
 
 
-    // Выходы
+    // Outputs
     assign prg_rom_rd_data_o  = prg_rom_rd_data_r;
     assign prg_rom_wr_ready_o = prg_rom_wr_ready_r[1];
 

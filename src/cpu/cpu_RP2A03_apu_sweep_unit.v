@@ -8,22 +8,22 @@
 
 module cpu_RP2A03_apu_sweep_unit
     #(
-        parameter SWEEP_COMPLEMENT = "ones'"       /* "ones'" или "two's" — кодировка отрицательного значения,
-                                                    * обратный или дополнительный код соответственно */
+        parameter SWEEP_COMPLEMENT = "ones'"       /* Negate sweep adjustments using
+                                                    * ones' or two's complement. */
     )
     (
-        input  wire        clk_i,                  // Сигнал тактирования
-        input  wire        rst_i,                  // Сигнал сброса
+        input  wire        clk_i,                  // Clock
+        input  wire        rst_i,                  // Reset
 
-        input  wire        sweep_setup_reg_wr_i,   // Сигнал записи в регистр управления подстройкой частоты
-        input  wire [ 7:0] channel_regs_wr_data_i, // Записываемые данные в регистр управления подстройкой частоты
+        input  wire        sweep_setup_reg_wr_i,   // Sweep register write enable
+        input  wire [ 7:0] channel_regs_wr_data_i, // Sweep register write data
 
-        input  wire        half_frame_i,           // Сигнал синхронизации — флаг половины фрейма
+        input  wire        half_frame_i,           // Half-frame tick
 
-        input  wire [10:0] timer_value_i,          // Текущее значение таймера, определяющего действующую частоту ноты
-        output wire        muting_is_inactive_o,   // Заглушение канала неактивно
-        output wire [10:0] target_timer_value_o,   // Новое значение таймера, изменяющее частоту ноты
-        output wire        timer_value_update_o    // Сигнал необходимости обновить значение таймера частоты
+        input  wire [10:0] timer_value_i,          // Current timer period controlling pitch
+        output wire        muting_is_inactive_o,   // Channel unmuted
+        output wire [10:0] target_timer_value_o,   // New timer period
+        output wire        timer_value_update_o    // Apply the new timer period
     );
 
 

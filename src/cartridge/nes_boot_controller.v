@@ -8,44 +8,44 @@
 
 module nes_boot_controller
     (
-        input  wire        clk_i,                 // Сигнал тактирования контроллера SD-карт
-        input  wire        rst_i,                 // Сигнал сброса контроллера SD-карт
+        input  wire        clk_i,                 // SD controller clock
+        input  wire        rst_i,                 // SD controller reset
 
-        output wire        spi_clk_o,             // Сигнал тактирования SPI
-        output wire        spi_ncs_o,             // Сигнал выбора ведомого SPI
-        output wire        spi_ncs_en_o,          // Сигнал активации выхода выбора ведомого (управление буфером с 3-им состоянием)
-        output wire        spi_mosi_o,            // Сигнал данных от ведущего к ведомому SPI
-        output wire        spi_mosi_en_o,         // Сигнал активации выхода данных от ведущего (управление буфером с 3-им состоянием)
-        input  wire        spi_miso_i,            // Сигнал данных от ведомого ведущему
+        output wire        spi_clk_o,             // SPI clock
+        output wire        spi_ncs_o,             // SPI chip select
+        output wire        spi_ncs_en_o,          // Enable the tri-state chip-select driver
+        output wire        spi_mosi_o,            // SPI data to the card (MOSI)
+        output wire        spi_mosi_en_o,         // Enable the tri-state MOSI driver
+        input  wire        spi_miso_i,            // SPI data from the card (MISO)
 
-        output wire        sd_disable_o,          // Сигнал выключения питания SD-карты
-        output wire        sd_clk_full_speed_o,   // Сигнал активации полноскоростного тактирования контроллера SD-карт
+        output wire        sd_disable_o,          // Power off the SD card
+        output wire        sd_clk_full_speed_o,   // Switch the SD controller to full speed
 
-        input  wire [ 7:0] nes_game_index_i,      // Индекс загружаемой с SD-карты игры
-        output wire        nes_booting_o,         // Происходит загрузка данных игры с SD-карты в память
-        output wire        nes_boot_complete_o,   // Считывание данных игры завершено, NES готов к выполнению кода
+        input  wire [ 7:0] nes_game_index_i,      // Game slot on the SD card
+        output wire        nes_booting_o,         // Loading the game from the SD card
+        output wire        nes_boot_complete_o,   // Game loaded and NES ready to run
 
-        output wire [26:0] boot_data_o,           // Считываемые данные (rom игры) из SD-карты
-        output wire        boot_data_valid_o,     // Флаг валидности считываемых данных
-        output wire        boot_prg_received_o,   // Флаг завершения считывания данных "PRG" (код игры)
-        output wire        boot_chr_received_o,   // Флаг завершения считывания данных "CHR" (графика-тайлы)
-        input  wire        boot_receiver_ready_i, // Приёмник готов к приходу данных
+        output wire [26:0] boot_data_o,           // Game image data from the SD card
+        output wire        boot_data_valid_o,     // Input data valid
+        output wire        boot_prg_received_o,   // PRG program data loaded
+        output wire        boot_chr_received_o,   // CHR tile data loaded
+        input  wire        boot_receiver_ready_i, // Receiver ready
 
-        output wire [ 5:0] prg_banks_num_o,       // Количество блоков (16 КБ) "prg" данных в игре
-        output wire [ 5:0] chr_banks_num_o,       // Количество блоков (8 КБ) "chr" данных в игре
-        output wire        chr_mem_is_rom_o,      // Используемая память для графики-тайлов — "read only"
-        output wire        chr_mem_is_ram_o,      // Используемая память для графики-тайлов — "random access"
-        output wire [ 7:0] mapper_number_o,       // Номер используемого игрой маппера
-        output wire        hw_nametable_layout_o, /* Тип "зеркалирования" оперативной видеопамяти,
-                                                   * "0" — горизонтальное, "1" — вертикальное */
-        output wire        alt_nametable_layout_o // Используется ли нестандартный вариант организации видеопамяти
+        output wire [ 5:0] prg_banks_num_o,       // Number of 16 KiB PRG banks
+        output wire [ 5:0] chr_banks_num_o,       // Number of 8 KiB CHR banks
+        output wire        chr_mem_is_rom_o,      // Cartridge uses CHR ROM
+        output wire        chr_mem_is_ram_o,      // Cartridge uses CHR RAM
+        output wire [ 7:0] mapper_number_o,       // Mapper number
+        output wire        hw_nametable_layout_o, /* Hardware nametable mirroring
+                                                   * 0 = horizontal, 1 = vertical. */
+        output wire        alt_nametable_layout_o // Use the alternate nametable layout
     );
 
 
-    // Сигнатура INES заголовка
+    // iNES header signature
     localparam [31:0] NES_SIGN_REFERENCE    = 32'h4E_45_53_1A;
 
-    // Состояния конечного автомата
+    // State machine encodings
     localparam [ 3:0] WAITING_SD_DDR2_READY = 0,
                       PREPARE_HEADER_READ   = 1,
                       READING_HEADER        = 2,
@@ -57,7 +57,7 @@ module nes_boot_controller
                       SD_READ_FINISHED      = 8;
 
 
-    // Сигналы конечного автомата
+    // State machine signals
     reg  [ 3:0] state_r;
     reg  [ 3:0] state_next_r;
 
@@ -65,7 +65,7 @@ module nes_boot_controller
     wire        reading_data_block_sn_w;
     wire        sd_read_finished_sn_w;
 
-    // Логика считывания данных из SD-карты
+    // Read data from the SD card
     reg  [18:0] rom_data_counter_r;
     reg  [18:0] rom_data_counter_next_r;
     reg  [31:0] block_addr_r;
@@ -110,7 +110,7 @@ module nes_boot_controller
     wire [ 7:0] sd_data_byte_w;
     wire        sd_data_byte_received_w;
 
-    // Сигналы "парсера" даных игры
+    // Game image parser signals
     reg  [ 7:0] nes_sign_0_r;
     wire [ 7:0] nes_sign_0_next_w;
     reg  [ 7:0] nes_sign_1_r;
@@ -164,7 +164,7 @@ module nes_boot_controller
     wire        check_nes_sign_w;
 
 
-    // Логика конечного автомата
+    // State machine logic
     always @(posedge clk_i)
         if   (rst_i) state_r <= 4'h0;
         else         state_r <= state_next_r;
@@ -209,8 +209,8 @@ module nes_boot_controller
     assign ready_to_read_data_w    = sd_is_idle_w && boot_receiver_ready_i;
 
 
-    /* Логика считывания данных игры с SD-карты и
-     * отправки их во внутреннюю память */
+    /* Read game data from the SD card
+     * and transfer it into memory. */
     always @(posedge clk_i)
         if (rst_i) begin
             header_received_r   <= 1'b0;
@@ -237,7 +237,7 @@ module nes_boot_controller
             nes_game_index_r    <= nes_game_index_next_w;
         end
 
-    assign rom_data_counter_ex_w   = {1'b0, rom_data_counter_r}; // Расширение до prg_rom_size_r
+    assign rom_data_counter_ex_w   = {1'b0, rom_data_counter_r}; // Extend to the width of prg_rom_size_r
     assign header_data_edge_w      = (sd_data_counter_w     ==  9'd15);
     assign prg_rom_data_edge_w     = (rom_data_counter_ex_w == (prg_rom_size_r - 1'b1));
     assign chr_rom_data_edge_w     = (rom_data_counter_r    == (chr_rom_size_r - 1'b1));
@@ -262,6 +262,8 @@ module nes_boot_controller
     assign boot_data_valid_w       = reading_data_block_sn_w && sd_data_byte_received_w && ~nes_data_received_w &&
                                      nes_sign_is_good_r;
 
+    // Latch the switch setting once after reset. Reversing the bits makes SW15
+    // the least significant bit of the slot number and SW8 the most significant.
     assign nes_game_index_next_w   = (get_game_index_r) ? nes_game_index_flipped_w : nes_game_index_r;
 
     generate
@@ -274,6 +276,8 @@ module nes_boot_controller
     always @(*)
         case (state_next_r)
             PREPARE_HEADER_READ: begin
+                // Each slot spans 2048 sectors of 512 bytes (1 MiB). The iNES header starts
+                // at the first byte of the slot. The loader reads raw sectors without a filesystem.
                 block_addr_next_r        = {13'h0, nes_game_index_r, 11'h0};
                 rom_data_counter_next_r  = 19'h0;
                 start_block_read_next_r  = 1'b1;
@@ -318,7 +322,7 @@ module nes_boot_controller
         endcase
 
 
-    // "Парсер" заголовка данных игры
+    // Parse the iNES header
     always @(posedge clk_i)
         if (rst_i) begin
             prg_rom_size_r         <= 20'h0;
@@ -387,7 +391,7 @@ module nes_boot_controller
     assign nes_sign_is_good_next_w     = (check_nes_sign_w          ) ?  nes_sign_testing_w          : nes_sign_is_good_r;
 
 
-    // Логика контроллера SD-карт
+    // SD controller logic
     sd_card_controller
         sd_card_controller
         (
@@ -414,7 +418,7 @@ module nes_boot_controller
         );
 
 
-    // Выходы
+    // Outputs
     assign nes_boot_complete_o    = boot_complete_r;
     assign nes_booting_o          = nes_booting_w;
 

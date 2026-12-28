@@ -14,72 +14,72 @@
 
 module cartridge
     (
-        input  wire        prg_rom_mclk_i,      // Сигнал тактирования для постоянной памяти картриджа
-        input  wire        prg_rom_rst_i,       // Сигнас сброса постоянной памяти картриджа (для логики кросс-клока)
-        input  wire        prg_rom_rd_i,        // Сигнал чтения данных постоянной памяти картриджа
-        input  wire [14:0] prg_rom_addr_i,      // Адрес обращения к постоянной памяти картриджа
-        output wire [ 7:0] prg_rom_rd_data_o,   // Читаемые данные постоянной памяти картриджа
+        input  wire        prg_rom_mclk_i,      // PRG ROM clock
+        input  wire        prg_rom_rst_i,       // Reset the PRG ROM clock crossing
+        input  wire        prg_rom_rd_i,        // PRG ROM read enable
+        input  wire [14:0] prg_rom_addr_i,      // PRG ROM address
+        output wire [ 7:0] prg_rom_rd_data_o,   // PRG ROM read data
 
-        input  wire        prg_ram_mclk_i,      // Сигнал тактирования для оперативной памяти картриджа
-        input  wire        prg_ram_wr_i,        // Сигнал записи данных оперативной памяти картриджа
-        input  wire        prg_ram_rd_i,        // Сигнал чтения данных оперативной памяти картриджа
-        input  wire [12:0] prg_ram_addr_i,      // Адрес обращения к оперативной памяти картриджа
-        input  wire [ 7:0] prg_ram_wr_data_i,   // Записываемые данные оперативной памяти картриджа
-        output wire [ 7:0] prg_ram_rd_data_o,   // Читаемые данные оперативной памяти картриджа
+        input  wire        prg_ram_mclk_i,      // PRG RAM clock
+        input  wire        prg_ram_wr_i,        // PRG RAM write enable
+        input  wire        prg_ram_rd_i,        // PRG RAM read enable
+        input  wire [12:0] prg_ram_addr_i,      // PRG RAM address
+        input  wire [ 7:0] prg_ram_wr_data_i,   // PRG RAM write data
+        output wire [ 7:0] prg_ram_rd_data_o,   // PRG RAM read data
 
-        input  wire        chr_mem_mclk_i,      // Сигнал тактирования для видеопамяти картриджа
-        input  wire        chr_mem_wr_i,        // Сигнал записи данных видеопамяти картриджа
-        input  wire        chr_mem_rd_i,        // Сигнал чтения данных видеопамяти картриджа
-        input  wire [12:0] chr_mem_addr_i,      // Адрес обращения к видеопамяти картриджа
-        input  wire [ 7:0] chr_mem_wr_data_i,   // Записываемые данные видеопамяти картриджа
-        output wire [ 7:0] chr_mem_rd_data_o,   // Читаемые данные видеопамяти картриджа
+        input  wire        chr_mem_mclk_i,      // CHR memory clock
+        input  wire        chr_mem_wr_i,        // CHR write enable
+        input  wire        chr_mem_rd_i,        // CHR read enable
+        input  wire [12:0] chr_mem_addr_i,      // CHR address
+        input  wire [ 7:0] chr_mem_wr_data_i,   // CHR write data
+        output wire [ 7:0] chr_mem_rd_data_o,   // CHR read data
 
-        input  wire        mapper_clk_i,        // Сигнал тактирования мапперов
-        input  wire        mapper_rst_i,        // Сигнал сброса мапперов
-        input  wire        mapper_wr_i,         // Сигнал записи в регистры мапперов
-        input  wire [14:0] mapper_addr_i,       // Адрес обращения к регистрам мапперов
-        input  wire [ 7:0] mapper_wr_data_i,    // Записываемые данные мапперов
+        input  wire        mapper_clk_i,        // Mapper clock
+        input  wire        mapper_rst_i,        // Mapper reset
+        input  wire        mapper_wr_i,         // Mapper register write enable
+        input  wire [14:0] mapper_addr_i,       // Mapper register address
+        input  wire [ 7:0] mapper_wr_data_i,    // Mapper register write data
 
-        output wire [ 2:0] nametable_layout_o,  // Используемая организация оперативной видеопамяти в графическом процессоре
+        output wire [ 2:0] nametable_layout_o,  // PPU nametable layout
 
-        output wire        mapper_irq_o,        // Прерывание от мапперов
+        output wire        mapper_irq_o,        // Mapper IRQ
 
-        input  wire        sd_adjust_clk_i,     // Регулирумый сигнал тактирования контроллера SD-карт 781.250 КГц -> 50.000 МГц
-        input  wire        sd_full_nobuf_clk_i, // Сигнал тактирования котроллера SD-карт без буфера для мультиплексора
-        input  wire        sd_rst_i,            // Сигнал сброса контроллера SD-карт
-        output wire        sd_disable_o,        // Сигнал выключения питания SD-карты
-        output wire        sd_clk_full_speed_o, // Сигнал активации полноскоростного тактирования контроллера SD-карт
-        output wire        nes_boot_complete_o, // Сигнал завершения считывания данных игры и их готовности к исполнению
-        input  wire [ 7:0] nes_game_index_i,    // Индекс загружаемой с SD-карты игры
+        input  wire        sd_adjust_clk_i,     // SD controller clock (781.25 kHz during startup, then 50 MHz)
+        input  wire        sd_full_nobuf_clk_i, // Unbuffered SD clock for the clock mux
+        input  wire        sd_rst_i,            // SD controller reset
+        output wire        sd_disable_o,        // Power off the SD card
+        output wire        sd_clk_full_speed_o, // Switch the SD controller to full speed
+        output wire        nes_boot_complete_o, // Game loaded and ready to run
+        input  wire [ 7:0] nes_game_index_i,    // Game slot on the SD card
 
-        output wire        spi_clk_o,           // Сигнал тактирования SPI
-        output wire        spi_ncs_o,           // Сигнал выбора ведомого SPI
-        output wire        spi_ncs_en_o,        // Сигнал активации выхода выбора ведомого (управление буфером с 3-им состоянием)
-        output wire        spi_mosi_o,          // Сигнал данных от ведущего к ведомому SPI
-        output wire        spi_mosi_en_o,       // Сигнал активации выхода данных от ведущего (управление буфером с 3-им состоянием)
-        input  wire        spi_miso_i,          // Сигнал данных от ведомого ведущему
+        output wire        spi_clk_o,           // SPI clock
+        output wire        spi_ncs_o,           // SPI chip select
+        output wire        spi_ncs_en_o,        // Enable the tri-state chip-select driver
+        output wire        spi_mosi_o,          // SPI data to the card (MOSI)
+        output wire        spi_mosi_en_o,       // Enable the tri-state MOSI driver
+        input  wire        spi_miso_i,          // SPI data from the card (MISO)
 
-        input  wire        ddr2_cntrl_clk_i,    // Сигнал тактирования контроллера DDR памяти
-        input  wire        ddr2_cntrl_rst_i,    // Сигнал сброса контроллера DDR памяти
+        input  wire        ddr2_cntrl_clk_i,    // DDR controller clock
+        input  wire        ddr2_cntrl_rst_i,    // DDR controller reset
 
-        output wire [12:0] ddr2_addr_o,         // Линии адреса DDR памяти
-        output wire [ 2:0] ddr2_ba_o,           // Линии адреса банка DDR памяти
-        output wire        ddr2_ras_n_o,        // Линия команды DDR памяти "row address strobe"
-        output wire        ddr2_cas_n_o,        // Линия команды DDR памяти "column address strobe"
-        output wire        ddr2_we_n_o,         // Линия команды DDR памяти "write enable"
-        output wire [ 0:0] ddr2_ck_p_o,         // Дифференциальный вход сигнала тактирования DDR памяти
-        output wire [ 0:0] ddr2_ck_n_o,         // Дифференциальный вход сигнала тактирования DDR памяти
-        output wire [ 0:0] ddr2_cke_o,          // Линия активации тактирования DDR памяти
-        output wire [ 0:0] ddr2_cs_n_o,         // Линия выбора DDR памяти "chip select"
-        output wire [ 1:0] ddr2_dm_o,           // Линии маскирования входных данных DDR памяти
-        output wire [ 0:0] ddr2_odt_o,          // Активация встроенного в память сопротивления для соглосования портов DDR памяти
-        inout  wire [15:0] ddr2_dq_io,          // Линии данных DDR памяти
-        inout  wire [ 1:0] ddr2_dqs_p_io,       // Дифференциальные линии стробирования данных DDR памяти
-        inout  wire [ 1:0] ddr2_dqs_n_io        // Дифференциальные линии стробирования данных DDR памяти
+        output wire [12:0] ddr2_addr_o,         // DDR address
+        output wire [ 2:0] ddr2_ba_o,           // DDR bank address
+        output wire        ddr2_ras_n_o,        // Row address strobe
+        output wire        ddr2_cas_n_o,        // Column address strobe
+        output wire        ddr2_we_n_o,         // DDR write enable
+        output wire [ 0:0] ddr2_ck_p_o,         // Differential clock to the DDR device
+        output wire [ 0:0] ddr2_ck_n_o,         // Differential clock to the DDR device
+        output wire [ 0:0] ddr2_cke_o,          // DDR clock enable
+        output wire [ 0:0] ddr2_cs_n_o,         // DDR chip select
+        output wire [ 1:0] ddr2_dm_o,           // DDR write data mask
+        output wire [ 0:0] ddr2_odt_o,          // DDR on-die termination enable
+        inout  wire [15:0] ddr2_dq_io,          // Bidirectional DDR data bus
+        inout  wire [ 1:0] ddr2_dqs_p_io,       // Differential DDR data strobes
+        inout  wire [ 1:0] ddr2_dqs_n_io        // Differential DDR data strobes
     );
 
 
-    // Поддерживаемые мапперы
+    // Supported mappers
     localparam [7:0] MAPPER_NROM  = 8'd0,
                      MAPPER_MMC1  = 8'd1,
                      MAPPER_UxROM = 8'd2,
@@ -88,18 +88,18 @@ module cartridge
                      MAPPER_AxROM = 8'd7;
 
 
-    // Размер памяти на картридже (реализованной на block ram)
+    // On-chip cartridge memory sizes in bytes
     localparam       CHR_MEM_SIZE = 256 * 1024;
     localparam       PRG_RAM_SIZE = 32  * 1024;
 
 
-    // Сигналы маппера NROM
+    // NROM signals
     wire [18:0] nrom_prg_rom_addr_w;
     wire [14:0] nrom_prg_ram_addr_w;
     wire [17:0] nrom_chr_mem_addr_w;
     wire [ 2:0] nrom_nametable_layout_w;
 
-    // Сигналы маппера MMC1
+    // MMC1 signals
     wire        mmc1_rst_w;
     wire [18:0] mmc1_prg_rom_addr_w;
     wire [14:0] mmc1_prg_ram_addr_w;
@@ -107,19 +107,19 @@ module cartridge
     wire [ 2:0] mmc1_nametable_layout_w;
     wire        mmc1_prg_ram_en_w;
 
-    // Сигналы маппера UxROM
+    // UxROM signals
     wire [18:0] uxrom_prg_rom_addr_w;
     wire [14:0] uxrom_prg_ram_addr_w;
     wire [17:0] uxrom_chr_mem_addr_w;
     wire [ 2:0] uxrom_nametable_layout_w;
 
-    // Сигналы маппера CNROM
+    // CNROM signals
     wire [18:0] cnrom_prg_rom_addr_w;
     wire [14:0] cnrom_prg_ram_addr_w;
     wire [17:0] cnrom_chr_mem_addr_w;
     wire [ 2:0] cnrom_nametable_layout_w;
 
-    // Сигналы маппера MMC3
+    // MMC3 signals
     wire        mmc3_rst_w;
     wire [18:0] mmc3_prg_rom_addr_w;
     wire [14:0] mmc3_prg_ram_addr_w;
@@ -129,14 +129,14 @@ module cartridge
     wire        mmc3_prg_ram_wr_en_w;
     wire        mmc3_irq_w;
 
-    // Сигналы маппера AxROM
+    // AxROM signals
     wire        axrom_rst_w;
     wire [18:0] axrom_prg_rom_addr_w;
     wire [14:0] axrom_prg_ram_addr_w;
     wire [17:0] axrom_chr_mem_addr_w;
     wire [ 2:0] axrom_nametable_layout_w;
 
-    // Объединённые и мультиплексированные сигналы с мапперов
+    // Combined and multiplexed mapper outputs
     reg  [18:0] mapper_prg_rom_addr_r;
     reg  [14:0] mapper_prg_ram_addr_r;
     reg  [17:0] mapper_chr_mem_addr_r;
@@ -148,7 +148,7 @@ module cartridge
     wire [14:0] mapper_prg_ram_addr_masked_w;
     wire [17:0] mapper_chr_mem_addr_masked_w;
 
-    // Интерфейс для постоянной памяти картриджа
+    // PRG ROM interface
     wire        prg_rom_rd_mclk_w;
     wire        prg_rom_rd_rst_w;
     wire        prg_rom_rd_w;
@@ -161,7 +161,7 @@ module cartridge
     wire [ 7:0] prg_rom_wr_data_w;
     wire        prg_rom_wr_ready_w;
 
-    // Интерфейс для оперативной памяти картриджа
+    // PRG RAM interface
     wire        prg_ram_mclk_w;
     wire        prg_ram_rd_w;
     wire        prg_ram_wr_w;
@@ -169,7 +169,7 @@ module cartridge
     wire [ 7:0] prg_ram_rd_data_w;
     wire [ 7:0] prg_ram_wr_data_w;
 
-    // Интерфейс для видеопамяти картриджа
+    // CHR memory interface
     wire        chr_mem_mclk_w;
     wire        chr_mem_rd_w;
     wire        chr_mem_wr_w;
@@ -177,7 +177,7 @@ module cartridge
     wire [ 7:0] chr_mem_rd_data_w;
     wire [ 7:0] chr_mem_wr_data_w;
 
-    // Интерфейсные сигналы контроллера чтения данных с SD-карты
+    // SD loader interface
     wire [26:0] boot_data_w;
     wire        boot_data_valid_w;
     wire        boot_prg_received_w;
@@ -186,7 +186,7 @@ module cartridge
     wire        boot_chr_mem_wr_w;
     wire        nes_booting_w;
 
-    // Заголовочная информация об игре и её маппере
+    // Game and mapper metadata from the iNES header
     wire [ 5:0] prg_banks_num_w;
     wire [ 5:0] chr_banks_num_w;
     wire [ 7:0] mapper_number_w;
@@ -203,10 +203,10 @@ module cartridge
     wire [17:0] chr_mem_addr_mask_w;
 
 
-    /* Количество банков PRG и CHR памяти всегда является степенью двойки.
-     * Банк PRG = 16 КБ (0 - 3FFF), банк CHR = 8 КБ (0 - 1FFF).
-     * Максимальный размер самой объёмной официальной игры:
-     * 512 КБ PRG ROM и 256 КБ CHR ROM */
+    /* The address masks assume power-of-two PRG and CHR bank counts.
+     * Each PRG bank spans 16 KiB ($0000-$3FFF). Each CHR bank spans 8 KiB ($0000-$1FFF).
+     * The largest supported configuration provides
+     * 512 KiB of PRG ROM and 256 KiB of CHR ROM. */
     assign prg_rom_is_512k_w    = (prg_banks_num_w == 8'd32);
 
     assign last_prg_bank_addr_w =  prg_banks_num_w - 1'b1;
@@ -221,7 +221,7 @@ module cartridge
     assign mmc3_rst_w           = mapper_rst_i || (mapper_number_w != MAPPER_MMC3);
 
 
-    // Маппер NROM
+    // NROM mapper
     mapper_nrom
         mapper_nrom
         (
@@ -236,7 +236,7 @@ module cartridge
         );
 
 
-    // Маппер MMC1
+    // MMC1 mapper
     mapper_mmc1
         mapper_mmc1
         (
@@ -258,7 +258,7 @@ module cartridge
         );
 
 
-    // Маппер UxROM
+    // UxROM mapper
     mapper_uxrom
         mapper_uxrom
         (
@@ -276,7 +276,7 @@ module cartridge
         );
 
 
-    // Маппер CNROM
+    // CNROM mapper
     mapper_cnrom
         mapper_cnrom
         (
@@ -294,7 +294,7 @@ module cartridge
         );
 
 
-    // Маппер MMC3
+    // MMC3 mapper
     mapper_mmc3
         mapper_mmc3
         (
@@ -317,7 +317,7 @@ module cartridge
         );
 
 
-    // Маппер AxROM
+    // AxROM mapper
     mapper_axrom
         mapper_axrom
         (
@@ -335,7 +335,7 @@ module cartridge
         );
 
 
-    // Мультиплексирование мапперов
+    // Select the active mapper
     always @(*)
         case (mapper_number_w)
             MAPPER_NROM: begin
@@ -408,7 +408,7 @@ module cartridge
     assign mapper_chr_mem_addr_masked_w = mapper_chr_mem_addr_r & chr_mem_addr_mask_w;
 
 
-    // Интерфейс и доступ к памяти на картридже
+    // Cartridge memory access
     assign boot_prg_rom_wr_w     = boot_data_valid_w && ~boot_prg_received_w;
     assign boot_chr_mem_wr_w     = boot_data_valid_w &&  boot_prg_received_w && ~boot_chr_received_w;
     assign boot_receiver_ready_w = (boot_prg_received_w) ? 1'b1 : prg_rom_wr_ready_w;
@@ -435,9 +435,9 @@ module cartridge
     assign chr_mem_wr_data_w     = (nes_booting_w) ? boot_data_w[ 7:0] : chr_mem_wr_data_i;
 
 
-    /* Мультиплексирование тактового сигнала для видеопамяти,
-     * при инициализации используется тактовый сигнал от SD-контроллера,
-     * при рендере графики используется тактовый сигнал видеопроцессора */
+    /* Switch the CHR memory clock between two owners.
+     * The SD controller writes tile data during boot.
+     * The PPU takes over for rendering after boot. */
     BUFGMUX_CTRL
         chr_mem_mclk_mux_ctrl
         (
@@ -448,27 +448,50 @@ module cartridge
         );
 
 
-    // Видеопамять картриджа — BRAM
-    single_port_no_change_ram
-        #(
-            .DATA_WIDTH              (8                       ),
-            .RAM_DEPTH               (CHR_MEM_SIZE            ),
-            .RAM_STYLE               ("block"                 ),
-            .INIT_VAL                (`MEM_INIT_VAL           ),
-            .SIMULATION              (`MEM_SIM                )
-        )
-        chr_mem
-        (
-            .clka_i                  (chr_mem_mclk_w          ),
-            .addra_i                 (chr_mem_addr_w          ),
-            .rda_i                   (chr_mem_rd_w            ),
-            .wra_i                   (chr_mem_wr_w            ),
-            .dina_i                  (chr_mem_wr_data_w       ),
-            .douta_o                 (chr_mem_rd_data_w       )
-        );
+    // Eight 32 KiB banks avoid the 64K x 1 BRAM cascade on Artix-7.
+    // Split the 18-bit byte address into a 3-bit bank number and a 15-bit offset.
+    // Each bank stores 32 KiB across multiple physical RAM blocks.
+    wire [2:0] chr_bank_sel_w = chr_mem_addr_w[17:15];
+    reg  [2:0] chr_bank_sel_r;
+    wire [7:0] chr_bank_data_w [0:7];
 
+    // Match the synchronous RAM latency and hold the output on writes/idle.
+    always @(posedge chr_mem_mclk_w) begin
+        if (chr_mem_rd_w)
+            chr_bank_sel_r <= chr_bank_sel_w;
+    end
 
-    // Оперативная память картриджа — BRAM
+    generate
+        for (genvar i = 0; i < 8; i = i + 1) begin : chr_banks
+            // Each generated bank has its own comparator. Only the matching bank
+            // accepts the shared address and read or write request.
+            wire selected_w = (chr_bank_sel_w == i);
+
+            single_port_no_change_ram
+                #(
+                    .DATA_WIDTH (8),
+                    .RAM_DEPTH  (CHR_MEM_SIZE / 8),
+                    .RAM_STYLE  ("block"),
+                    .INIT_VAL   (`MEM_INIT_VAL),
+                    .SIMULATION (`MEM_SIM)
+                )
+                chr_mem
+                (
+                    .clka_i  (chr_mem_mclk_w),
+                    .addra_i (chr_mem_addr_w[14:0]),
+                    .rda_i   (chr_mem_rd_w && selected_w),
+                    .wra_i   (chr_mem_wr_w && selected_w),
+                    .dina_i  (chr_mem_wr_data_w),
+                    .douta_o (chr_bank_data_w[i])
+                );
+        end
+    endgenerate
+
+    // Select the bank that serviced the read, even if the address has already changed.
+    assign chr_mem_rd_data_w = chr_bank_data_w[chr_bank_sel_r];
+    
+    
+    // Cartridge PRG RAM in block RAM
     single_port_no_change_ram
         #(
             .DATA_WIDTH              (8                       ),
@@ -488,7 +511,7 @@ module cartridge
         );
 
 
-    // Постоянная память картриджа — контроллер DDR памяти с интерфейсом
+    // DDR controller and interface for PRG ROM
     ddr2_user_interface
         ddr2_user_interface
         (
@@ -524,7 +547,7 @@ module cartridge
         );
 
 
-    // Контроллер загрузки NES — чтение образа игры с SD-карты
+    // Load the NES image from the SD card
     nes_boot_controller
         nes_boot_controller
         (
@@ -561,7 +584,7 @@ module cartridge
         );
 
 
-    // Выходы
+    // Outputs
     assign prg_rom_rd_data_o  = prg_rom_rd_data_w;
     assign prg_ram_rd_data_o  = prg_ram_rd_data_w;
     assign chr_mem_rd_data_o  = chr_mem_rd_data_w;

@@ -8,25 +8,25 @@
 
 module uart_controller
     #(
-        parameter CLK_FREQ_HZ = 115200000, // Частота сигнала тактирования
-        parameter BAUDRATE    = 921600     // Бодрейт UART
+        parameter CLK_FREQ_HZ = 115200000, // Clock frequency
+        parameter BAUDRATE    = 921600     // UART baud rate
     )
     (
-        input  wire       clk_i,           // Сигнал тактирования
-        input  wire       rst_i,           // Сигнал сброса
+        input  wire       clk_i,           // Clock
+        input  wire       rst_i,           // Reset
 
-        input  wire       rxd_i,           // Сигнал UART интерфейса — "RXD" вход данных
-        input  wire       buffer_ready_i,  // Сигнал готовности к приёму выходных данных
-        output wire [7:0] data_o,          // Выходные данные
-        output wire       data_valid_o     // Сигнал валидности выходных данных
+        input  wire       rxd_i,           // UART serial input (RXD)
+        input  wire       buffer_ready_i,  // Output consumer ready
+        output wire [7:0] data_o,          // Output data
+        output wire       data_valid_o     // Output data valid
     );
 
 
-    // Сигнал входного фильтра
+    // Input filter signal
     wire rxd_gated_w;
 
 
-    // Фильтр входных данных
+    // Filter incoming data
     input_filter
         #(
             .LENGTH             (3             ),
@@ -43,7 +43,7 @@ module uart_controller
         );
 
 
-    // Логика UART приёмника
+    // UART receiver
     uart_receiver
         #(
             .CLK_FREQ_HZ        (CLK_FREQ_HZ   ),

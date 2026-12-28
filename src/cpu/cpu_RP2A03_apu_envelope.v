@@ -8,17 +8,17 @@
 
 module cpu_RP2A03_apu_envelope
     (
-        input  wire       clk_i,                        // Сигнал тактирования
-        input  wire       rst_i,                        // Сигнал сброса
+        input  wire       clk_i,                        // Clock
+        input  wire       rst_i,                        // Reset
 
-        input  wire       length_counter_load_reg_wr_i, // Сигнал записи в регистр управления длительностью ноты
+        input  wire       length_counter_load_reg_wr_i, // Length register write enable
 
-        input  wire       quarter_frame_i,              // Сигнал синхронизации — флаг четверти фрейма
+        input  wire       quarter_frame_i,              // Quarter-frame tick
 
-        input  wire       const_volume_i,               // Сигнал — флаг постоянной громкости ноты
-        input  wire       envelope_loop_i,              // Сигнал — флаг зацикливания воспроизведения ноты
-        input  wire [3:0] volume_i,                     // Входной уровень громкости
-        output wire [3:0] envelope_level_o              // Выхдной (подстроенный) уровень громкости
+        input  wire       const_volume_i,               // Constant volume mode
+        input  wire       envelope_loop_i,              // Loop the envelope
+        input  wire [3:0] volume_i,                     // Input volume
+        output wire [3:0] envelope_level_o              // Adjusted output volume
     );
 
 

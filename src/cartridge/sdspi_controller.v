@@ -8,34 +8,34 @@
 
 module sdspi_controller
     (
-        input  wire        clk_i,                      // Сигнал тактирования
-        input  wire        rst_i,                      // Сигнал сброса
+        input  wire        clk_i,                      // Clock
+        input  wire        rst_i,                      // Reset
 
-        output wire        spi_clk_o,                  // Сигнал тактирования SPI
-        output wire        spi_ncs_o,                  // Сигнал выбора ведомого SPI
-        output wire        spi_ncs_en_o,               // Сигнал активации выхода выбора ведомого (управление буфером с 3-им состоянием)
-        output wire        spi_mosi_o,                 // Сигнал данных от ведущего к ведомому SPI
-        output wire        spi_mosi_en_o,              // Сигнал активации выхода данных от ведущего (управление буфером с 3-им состоянием)
-        input  wire        spi_miso_i,                 // Сигнал данных от ведомого к ведущему SPI
-        input  wire        phy_ncs_enable_i,           // Сигнал разрешения физ-уровню SPI активировать линии "chip select"
+        output wire        spi_clk_o,                  // SPI clock
+        output wire        spi_ncs_o,                  // SPI chip select
+        output wire        spi_ncs_en_o,               // Enable the tri-state chip-select driver
+        output wire        spi_mosi_o,                 // SPI data to the card (MOSI)
+        output wire        spi_mosi_en_o,              // Enable the tri-state MOSI driver
+        input  wire        spi_miso_i,                 // SPI data from the card (MISO)
+        input  wire        phy_ncs_enable_i,           // Allow the SPI PHY to assert chip select
 
-        input  wire        sd_start_transferring_i,    // Сигнал начала транзакции на SDSPI интерфейсе
-        input  wire [ 2:0] sd_response_type_i,         // Тип ожидаемого ответа на отправляемую команду
-        input  wire        sd_expecting_data_i,        // Ожидаются ли данные в ответе на команду
-        input  wire [39:0] sd_cmd_data_i,              // Отправляемая команда SD-карте
+        input  wire        sd_start_transferring_i,    // Start an SD SPI transaction
+        input  wire [ 2:0] sd_response_type_i,         // Expected response type
+        input  wire        sd_expecting_data_i,        // Expect a data block after the response
+        input  wire [39:0] sd_cmd_data_i,              // Command to send to the card
 
-        output wire        sdspi_is_idle_o,            // Контроллер SDSPI ноходится в состоянии ожидания новых транзакций
-        output wire [39:0] sdspi_response_o,           // Полученный ответ на команду
-        output wire        sdspi_response_is_ok_o,     // Полученный на команду ответ ожидаемый
-        output wire        sdspi_token_is_ok_o,        // Токен данных при их чтении ожидаемый
-        output wire        sdspi_data_crc_is_ok_o,     // CRC данных при их чтении верен
-        output wire        sdspi_data_byte_received_o, // Сигнал получения (валидности) очередного байта данных
-        output wire [ 7:0] sdspi_data_byte_o,          // Очередной прочитанный байт данных
-        output wire [ 8:0] sdspi_data_counter_o        // Счётчик прочитанных байт данных
+        output wire        sdspi_is_idle_o,            // SD SPI controller ready for a new transaction
+        output wire [39:0] sdspi_response_o,           // Command response
+        output wire        sdspi_response_is_ok_o,     // Response matches the expected value
+        output wire        sdspi_token_is_ok_o,        // Valid data token received
+        output wire        sdspi_data_crc_is_ok_o,     // Read data passed the CRC check
+        output wire        sdspi_data_byte_received_o, // Received byte valid
+        output wire [ 7:0] sdspi_data_byte_o,          // Received byte
+        output wire [ 8:0] sdspi_data_counter_o        // Received byte count
     );
 
 
-    // Состояния конечного автомата
+    // State machine encodings
     localparam [3:0] IDLE                   = 0,
                      START_TRANSFERRING     = 1,
                      TRANSMITTING_CMD       = 2,
@@ -51,32 +51,32 @@ module sdspi_controller
                      TOKEN_ERROR            = 12,
                      DATA_ERROR             = 13;
 
-    // Типы ответов на команды для SD-карты
+    // SD response types
     localparam [2:0] NO_RESPONSE            = 0,
                      R1_RESPONSE            = 1,
                      R2_RESPONSE            = 2,
                      R3_RESPONSE            = 3,
                      R7_RESPONSE            = 7;
 
-    // Количество бит, отправляемых при выдаче SD-карте команды
+    // Bits per SD command
     localparam       CMD_BITS               = 48;
 
-    // Количество принимаемых байт данных в соответствии с типом ответа
+    // Response length in bytes by response type
     localparam       NO_RESPONSE_BYTES      = 0;
     localparam       R1_RESPONSE_BYTES      = 1;
     localparam       R2_RESPONSE_BYTES      = 2;
     localparam       R3_RESPONSE_BYTES      = 5;
     localparam       R7_RESPONSE_BYTES      = 5;
 
-    // Общее количество байт данных принимаемых при их чтении из SD-карты (данные + crc)
+    // Total bytes per block including CRC
     localparam       DATA_AND_CRC_BYTES     = 514;
 
-    // Таймауты на прием ответа и данных от SD-карты
+    // Response and data timeouts
     localparam       TIMEOUT_RESPONSE_BYTES = 15;
     localparam       TIMEOUT_DATA_BYTES     = 8191;
 
 
-    // Конечный автомат
+    // State machine
     reg  [ 3:0] state_r;
     reg  [ 3:0] state_next_r;
 
@@ -85,7 +85,7 @@ module sdspi_controller
     wire        receiving_data_sn_w;
     wire        stop_transferring_ns_w;
 
-    // Сигналы логики отправки команд
+    // Command transmit signals
     reg         start_transferring_r;
     reg         start_transferring_next_r;
     wire        expecting_response_w;
@@ -103,7 +103,7 @@ module sdspi_controller
     reg         cmd_transmitted_r;
     reg         cmd_transmitted_next_r;
 
-    // Сигналы crc отправляемых команд
+    // Command CRC signals
     wire        crc_7_data_bit_w;
     wire        crc_7_reset_w;
     wire        crc_7_data_bit_valid_w;
@@ -111,7 +111,7 @@ module sdspi_controller
     wire        crc_7_out_bit_w;
     wire [ 6:0] crc_7_out_word_w;
 
-    // Сигналы логики приёма данных и ответов
+    // Response and data receive signals
     reg  [ 5:0] response_size_r;
     reg  [13:0] response_flags_w;
     wire        response_is_ok_w;
@@ -148,7 +148,7 @@ module sdspi_controller
     wire        byte_is_empty_w;
     wire        data_byte_received_w;
 
-    // Сигналы crc принимаемых данных
+    // Incoming data CRC signals
     wire        crc_16_data_bit_w;
     wire        crc_16_reset_w;
     wire        crc_16_data_bit_valid_w;
@@ -158,7 +158,7 @@ module sdspi_controller
     wire        crc_16_check_condition_w;
     wire        crc_16_compare_w;
 
-    // Сигналы физ-уровня
+    // SPI PHY signals
     wire        phy_is_idle_w;
     wire        phy_gets_miso_w;
     wire        phy_sets_mosi_w;
@@ -168,7 +168,7 @@ module sdspi_controller
     reg         phy_data_bit_r;
 
 
-    // Конечный автомат
+    // State machine
     always @(posedge clk_i)
         if   (rst_i) state_r <= 4'h0;
         else         state_r <= state_next_r;
@@ -240,7 +240,7 @@ module sdspi_controller
     assign stop_transferring_ns_w  = (state_next_r == STOP_TRANSFERRING);
 
 
-    // Логика пустых тактов на физ-уровне SPI
+    // Generate idle SPI clock cycles
     always @(posedge clk_i)
         if (rst_i) begin
             start_transferring_r <= 1'b0;
@@ -282,7 +282,7 @@ module sdspi_controller
         endcase
 
 
-    // Логика отправки команд SD-карте
+    // Send commands to the SD card
     always @(posedge clk_i)
         begin
             cmd_counter_r      <= cmd_counter_next_r;
@@ -328,7 +328,7 @@ module sdspi_controller
         endcase
 
 
-    // Логика вычисления crc команды для SD-карты
+    // Compute the command CRC
     crc_logic
         #(
             .WIDTH                   (7                       ),
@@ -347,7 +347,7 @@ module sdspi_controller
         );
 
 
-    // Логика проверки валидности принятых ответов и токенов данных от SD-карты
+    // Validate responses and data tokens
     always @(*)
         case (sd_response_type_i)
             NO_RESPONSE: response_size_r  = NO_RESPONSE_BYTES;
@@ -375,7 +375,7 @@ module sdspi_controller
     assign token_error_codes_w    =   token_r[3:0];
 
 
-    // Логика приёма данных и ответов от SD-карты
+    // Receive responses and data from the card
     always @(posedge clk_i)
         begin
             bits_counter_r    <= bits_counter_next_r;
@@ -515,7 +515,7 @@ module sdspi_controller
         endcase
 
 
-    // Логика вычисления crc входных данных от SD-карты
+    // Compute the CRC of incoming data
     crc_logic
         #(
             .WIDTH                   (16                      ),
@@ -534,7 +534,7 @@ module sdspi_controller
         );
 
 
-    // Физический уровень SPI
+    // SPI physical layer
     spi_phy
         spi_phy
         (
@@ -558,7 +558,7 @@ module sdspi_controller
         );
 
 
-    // Выходы
+    // Outputs
     assign sdspi_is_idle_o            = idle_sn_w;
     assign sdspi_response_o           = response_r;
     assign sdspi_response_is_ok_o     = response_is_ok_w;

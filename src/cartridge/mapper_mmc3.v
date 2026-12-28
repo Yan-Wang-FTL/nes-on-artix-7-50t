@@ -1,6 +1,6 @@
 
 /*
- * Description : MMC3 (№4) mapper module
+ * Description : MMC3 mapper (4)
  * Author      : Deltsov Ignatiy
  * License     : MIT, see LICENSE for details
  */
@@ -8,33 +8,33 @@
 
 module mapper_mmc3
     (
-        input  wire        clk_i,                   // Сигнал тактирования
-        input  wire        rst_i,                   // Сигнал сброса
+        input  wire        clk_i,                   // Clock
+        input  wire        rst_i,                   // Reset
 
-        input  wire        mapper_wr_i,             // Сигнал записи в регистры маппера
-        input  wire [14:0] mapper_addr_i,           // Адрес обращения к регистрам маппера
-        input  wire [ 7:0] mapper_wr_data_i,        // Записываемые данные в регистры маппера
+        input  wire        mapper_wr_i,             // Mapper register write enable
+        input  wire [14:0] mapper_addr_i,           // Mapper register address
+        input  wire [ 7:0] mapper_wr_data_i,        // Mapper register write data
 
-        input  wire [14:0] prg_rom_addr_i,          // Адрес обращения к постоянной памяти программы картриджа
-        input  wire [12:0] prg_ram_addr_i,          // Адрес обращения к оперативной памяти картриджа
-        input  wire [12:0] chr_mem_addr_i,          // Адрес обращения к видеопамяти картриджа
+        input  wire [14:0] prg_rom_addr_i,          // CPU address within the PRG ROM window
+        input  wire [12:0] prg_ram_addr_i,          // PRG RAM address
+        input  wire [12:0] chr_mem_addr_i,          // CHR address
 
-        input  wire        alt_nametable_layout_i,  // Используется ли нестандартный вариант организации видеопамяти
+        input  wire        alt_nametable_layout_i,  // Use the alternate nametable layout
 
-        output wire [18:0] mmc3_prg_rom_addr_o,     // Расширенный адрес обращения к постоянной памяти программы картриджа
-        output wire [14:0] mmc3_prg_ram_addr_o,     // Расширенный адрес обращения к оперативной памяти картриджа
-        output wire [17:0] mmc3_chr_mem_addr_o,     // Расширенный адрес обращения к видеопамяти картриджа
-        output wire [ 2:0] mmc3_nametable_layout_o, // Используемая организация оперативной видеопамяти
-        output wire        mmc3_prg_ram_en_o,       // Сигнал разрешения работы оперативной памяти на картридже
-        output wire        mmc3_prg_ram_wr_en_o,    // Сигнал разрешения записи в оперативную память картриджа
-        output wire        mmc3_irq_o               // Прерывание от маппера
+        output wire [18:0] mmc3_prg_rom_addr_o,     // Mapped PRG ROM address
+        output wire [14:0] mmc3_prg_ram_addr_o,     // Mapped PRG RAM address
+        output wire [17:0] mmc3_chr_mem_addr_o,     // Mapped CHR address
+        output wire [ 2:0] mmc3_nametable_layout_o, // Nametable layout
+        output wire        mmc3_prg_ram_en_o,       // Cartridge PRG RAM enable
+        output wire        mmc3_prg_ram_wr_en_o,    // PRG RAM write enable
+        output wire        mmc3_irq_o               // Mapper IRQ
     );
 
 
     `include "localparam_nametable_layout.vh"
 
 
-    // Регистры и сигналы маппера
+    // Mapper registers and signals
     reg  [ 4:0] bank_select_reg_r;
     wire [ 4:0] bank_select_reg_next_w;
     wire        bank_select_reg_en_w;
@@ -65,7 +65,7 @@ module mapper_mmc3
     wire        mmc3_prg_ram_en_w;
     wire        mmc3_prg_ram_wr_en_w;
 
-    // Регистры и сигналы генерации прерывания
+    // IRQ registers and signals
     reg  [ 7:0] irq_latch_reg_r;
     wire [ 7:0] irq_latch_reg_next_w;
     reg  [ 7:0] irq_counter_r;
@@ -96,7 +96,7 @@ module mapper_mmc3
     wire        mmc3_irq_trigger_w;
 
 
-    // Логика записи данных в регистры маппера и самого маппинга
+    // Update mapper registers and map addresses
     always @(posedge clk_i)
         begin
             mirroring_reg_r       <= mirroring_reg_next_w;
@@ -171,7 +171,7 @@ module mapper_mmc3
         endcase
 
 
-    // Логка прервания от маппера
+    // Mapper IRQ logic
     always @(posedge clk_i)
         if (rst_i) begin
             irq_enabled_r    <= 1'b0;

@@ -8,25 +8,25 @@
 
 module simple_dual_port_2_clock_ram
     #(
-        parameter DATA_WIDTH = 8,                        // Ширина данных
-        parameter RAM_DEPTH  = 64,                       // Объём (глубина) памяти
-        parameter RAM_STYLE  = "block",                  // Архитектура "block" или "distributed"
-        parameter INIT_FILE  = "",                       // Файл инициализации начальных значений
-        parameter INIT_VAL   = 1'bx,                     /* Начальные значения битов, если нет файла инициализации,
-                                                          * 1'b0 или 1'b1, если 1'bx — не инициализировать память */
-        parameter SIMULATION = "TRUE"                    /* Рандомизировать значения в симуляции, если INIT_VAL == 1'bx,
-                                                          * "TRUE" или "FALSE" */
+        parameter DATA_WIDTH = 8,                        // Data width in bits
+        parameter RAM_DEPTH  = 64,                       // Memory depth in words
+        parameter RAM_STYLE  = "block",                  // RAM implementation ("block" or "distributed")
+        parameter INIT_FILE  = "",                       // Memory initialization file
+        parameter INIT_VAL   = 1'bx,                     /* Default bit value when no initialization file is supplied.
+                                                          * Use 1'b0 or 1'b1 to fill memory, or 1'bx to leave it uninitialized. */
+        parameter SIMULATION = "TRUE"                    /* Randomize simulation contents when INIT_VAL == 1'bx.
+                                                          * Select "TRUE" or "FALSE". */
     )
     (
-        input  wire                             clka_i,  // Сигнал тактирования записи
-        input  wire [__clogb2__(RAM_DEPTH)-1:0] addra_i, // Адрес для записи
-        input  wire                             wra_i,   // Запись
-        input  wire [           DATA_WIDTH-1:0] dina_i,  // Входные данные для записи
+        input  wire                             clka_i,  // Write clock
+        input  wire [__clogb2__(RAM_DEPTH)-1:0] addra_i, // Write address
+        input  wire                             wra_i,   // Write enable
+        input  wire [           DATA_WIDTH-1:0] dina_i,  // Write data
 
-        input  wire                             clkb_i,  // Сигнал тактирования чтения
-        input  wire [__clogb2__(RAM_DEPTH)-1:0] addrb_i, // Адрес для чтения
-        input  wire                             rdb_i,   // Чтение
-        output wire [           DATA_WIDTH-1:0] doutb_o  // Выходные данные для чтения
+        input  wire                             clkb_i,  // Read clock
+        input  wire [__clogb2__(RAM_DEPTH)-1:0] addrb_i, // Read address
+        input  wire                             rdb_i,   // Read enable
+        output wire [           DATA_WIDTH-1:0] doutb_o  // Read data
     );
 
 

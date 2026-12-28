@@ -8,23 +8,23 @@
 
 module vga_controller
     (
-        input  wire       clk_i,            // Сигнал тактирования
-        input  wire       rst_i,            // Сигнал сброса
+        input  wire       clk_i,            // Clock
+        input  wire       rst_i,            // Reset
 
-        input  wire [7:0] input_pixel_i,    // Текущий отрисовываемый пиксель
+        input  wire [7:0] input_pixel_i,    // Current pixel index
 
-        output wire [9:0] column_counter_o, // Текуще значение счётчика столбцов (горизотальная координата)
-        output wire [9:0] row_counter_o,    // Текуще значение счётчика строк (вертикальная координата)
+        output wire [9:0] column_counter_o, // Current column (horizontal coordinate)
+        output wire [9:0] row_counter_o,    // Current row (vertical coordinate)
 
-        output wire       vga_hsync_o,      // Сигнал горизонтальной синхронизации
-        output wire       vga_vsync_o,      // Сигнал вертикальной синхронизации
-        output wire [3:0] vga_red_o,        // Красная состовляющая цвета текущего отрисовываемого пкселя
-        output wire [3:0] vga_green_o,      // Зелёная состовляющая цвета текущего отрисовываемого пкселя
-        output wire [3:0] vga_blue_o        // Синяя состовляющая цвета текущего отрисовываемого пкселя
+        output wire       vga_hsync_o,      // Horizontal sync
+        output wire       vga_vsync_o,      // Vertical sync
+        output wire [3:0] vga_red_o,        // Red component of the current pixel
+        output wire [3:0] vga_green_o,      // Green component of the current pixel
+        output wire [3:0] vga_blue_o        // Blue component of the current pixel
     );
 
 
-    // Границы и тайминги
+    // Display boundaries and timing
     localparam TOTAL_COLUMNS_PER_ROW  = 800;
     localparam TOTAL_ROWS_PER_SCREEN  = 525;
     localparam ACTIVE_COLUMNS_PER_ROW = 640;
@@ -114,7 +114,7 @@ module vga_controller
             default: vsync_next_r       = vsync_r;
         endcase
 
-    // LUT преобразования входного пикселя в формат RGB
+    // Map palette indices to RGB values
     always @(*)
         case (input_pixel_i)
             8'h00:   rgb_next_r         = {4'h4, 4'h4, 4'h4};

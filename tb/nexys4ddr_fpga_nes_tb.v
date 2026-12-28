@@ -15,7 +15,7 @@ module nexys4ddr_fpga_nes_tb;
     parameter CLOCK_FREQUENCY_MHZ = 100;
     parameter UART_BAUDRATE       = 115200;
     parameter DATA_FILE           = "../../../../../nestest/nestest.nes";
-    // Путь относительно директории "nexys4ddr_fpga_nes_xpr/nexys4ddr_fpga_nes.sim/sim_1/behav/xsim/"
+    // Path relative to "nexys4ddr_fpga_nes_xpr/nexys4ddr_fpga_nes.sim/sim_1/behav/xsim/"
 
 
     localparam CLOCK_PERIOD_PS = (10**6) / CLOCK_FREQUENCY_MHZ;

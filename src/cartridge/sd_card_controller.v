@@ -8,30 +8,30 @@
 
 module sd_card_controller
     (
-        input  wire        clk_i,                   // Сигнал тактирования
-        input  wire        rst_i,                   // Сигнал сброса
+        input  wire        clk_i,                   // Clock
+        input  wire        rst_i,                   // Reset
 
-        output wire        spi_clk_o,               // Сигнал тактирования SPI
-        output wire        spi_ncs_o,               // Сигнал выбора ведомого SPI
-        output wire        spi_ncs_en_o,            // Сигнал активации выхода выбора ведомого (управление буфером с 3-им состоянием)
-        output wire        spi_mosi_o,              // Сигнал данных от ведущего к ведомому SPI
-        output wire        spi_mosi_en_o,           // Сигнал активации выхода данных от ведущего (управление буфером с 3-им состоянием)
-        input  wire        spi_miso_i,              // Сигнал данных от ведомого ведущему
+        output wire        spi_clk_o,               // SPI clock
+        output wire        spi_ncs_o,               // SPI chip select
+        output wire        spi_ncs_en_o,            // Enable the tri-state chip-select driver
+        output wire        spi_mosi_o,              // SPI data to the card (MOSI)
+        output wire        spi_mosi_en_o,           // Enable the tri-state MOSI driver
+        input  wire        spi_miso_i,              // SPI data from the card (MISO)
 
-        output wire        sd_disable_o,            // Сигнал выключения питания SD-карты
-        output wire        sd_clk_full_speed_o,     // Сигнал активации полноскоростного тактирования контроллера sd-карт
-        output wire        sd_is_idle_o,            // Контроллер SD-карт в состоянии ожидания новых транзакций
-        output wire        sd_cmd_result_is_ok_o,   // Выполнение команды завершено корректно
-        output wire        sd_data_byte_received_o, // Сигнал получения (валидности) очередного байта данных (приём данных)
-        output wire [ 7:0] sd_data_byte_o,          // Очередной прочитанный байт данных (приём данных)
-        output wire [ 8:0] sd_data_counter_o,       // Счётчик прочитанных байт данных (приём данных)
-        input  wire [31:0] sd_block_addr_i,         // Адрес блока SD-карты для чтения данных из него
-        input  wire        sd_start_block_read_i,   // Начать чтения блока данных SD-карты
-        input  wire        sd_read_finished_i       // Считывание всех необходимых данных из SD-карты закончено
+        output wire        sd_disable_o,            // Power off the SD card
+        output wire        sd_clk_full_speed_o,     // Switch to full-speed SD clocking
+        output wire        sd_is_idle_o,            // SD controller ready for another transaction
+        output wire        sd_cmd_result_is_ok_o,   // Command completed successfully
+        output wire        sd_data_byte_received_o, // Received byte valid
+        output wire [ 7:0] sd_data_byte_o,          // Received byte
+        output wire [ 8:0] sd_data_counter_o,       // Received byte count
+        input  wire [31:0] sd_block_addr_i,         // SD block address to read
+        input  wire        sd_start_block_read_i,   // Start reading an SD block
+        input  wire        sd_read_finished_i       // All requested SD data received
     );
 
 
-    // Состояния конечного автомата
+    // State machine encodings
     localparam [ 4:0] POWER_ON               = 0,
                       PREPARE_CLK_LAUNCH     = 1,
                       EXECUTING_CLK_LAUNCH   = 2,
@@ -65,14 +65,14 @@ module sd_card_controller
                       INIT_ERROR             = 30,
                       POWER_OFF              = 31;
 
-    // Типы ответов на команды для SD-карты
+    // SD response types
     localparam [ 2:0] NO_RESPONSE            = 0,
                       R1_RESPONSE            = 1,
                       R2_RESPONSE            = 2,
                       R3_RESPONSE            = 3,
                       R7_RESPONSE            = 7;
 
-    // Код исполняемы команд SD-карт
+    // SD command codes
     localparam [39:0] CMD0_AND_ARGUMENTS     = 40'h40_00_00_00_00;
     localparam [39:0] CMD8_AND_ARGUMENTS     = 40'h48_00_00_01_AA;
     localparam [39:0] CMD59_AND_ARGUMENTS    = 40'h7B_00_00_00_01;
@@ -82,7 +82,7 @@ module sd_card_controller
     localparam [39:0] CMD17_NO_ARGUMENTS     = 40'h51_00_00_00_00;
 
 
-    // Сигналы конечного автомата
+    // State machine signals
     reg  [ 4:0] state_r;
     reg  [ 4:0] state_next_r;
 
@@ -92,7 +92,7 @@ module sd_card_controller
     wire        power_off_sn_w;
     wire        enable_clk_full_speed_sn_w;
 
-    // Конфигурирование отправляемой команды
+    // Configure the outgoing command
     reg  [39:0] cmd_data_r;
     reg  [39:0] cmd_data_next_r;
     reg  [ 2:0] response_type_r;
@@ -104,14 +104,14 @@ module sd_card_controller
     reg         start_transferring_r;
     reg         start_transferring_next_r;
 
-    // Сигналы состояния SDSPI котнроллера
+    // SD SPI controller status
     wire        sdspi_is_idle_w;
     wire [39:0] sdspi_response_w;
     wire        sdspi_response_is_ok_w;
     wire        sdspi_token_is_ok_w;
     wire        sdspi_data_crc_is_ok_w;
 
-    // Сигналы чтения данных из SD-карты
+    // SD read signals
     reg         start_block_read_r;
     reg         start_block_read_next_r;
     reg  [31:0] block_addr_r;
@@ -119,7 +119,7 @@ module sd_card_controller
     reg         read_finished_r;
     wire        read_finished_next_w;
 
-    // Сигналы управления и состояния SD-карты
+    // SD control and status
     wire        power_good_w;
     wire        not_power_good_w;
     reg  [15:0] pwrg_counter_r;
@@ -142,7 +142,7 @@ module sd_card_controller
     wire        cmd58_ocr_ccs_bit_w;
 
 
-    // Инициализация питания
+    // Power-up sequence
     always @(posedge clk_i)
         if (rst_i) begin
             pwrg_counter_r   <= 16'h0;
@@ -158,7 +158,7 @@ module sd_card_controller
     assign clk_launch_bit_next_w = (prepare_launch_sn_w) ? ~clk_launch_bit_r : clk_launch_bit_r;
 
 
-    // Конечный автомат
+    // State machine
     always @(posedge clk_i)
         if   (rst_i) state_r <= 5'h0;
         else         state_r <= state_next_r;
@@ -266,7 +266,7 @@ module sd_card_controller
     assign enable_clk_full_speed_sn_w  = (state_next_r == ENABLE_CLK_FULL_SPEED);
 
 
-    // Управление чтением данных с SD-карты
+    // Control SD block reads
     always @(posedge clk_i)
         begin
             start_block_read_r <= start_block_read_next_r;
@@ -285,7 +285,7 @@ module sd_card_controller
         endcase
 
 
-    // Формирование отправляемой в SD-карты команды
+    // Build the outgoing SD command
     always @(posedge clk_i)
         if (rst_i) begin
             start_transferring_r <= 1'b0;
@@ -377,7 +377,7 @@ module sd_card_controller
         endcase
 
 
-    // Управление состоянием SD-карты
+    // Manage SD card state
     always @(posedge clk_i or posedge rst_i)
         if (rst_i) begin
             sd_disable_r        <= 1'b1;
@@ -434,7 +434,7 @@ module sd_card_controller
         endcase
 
 
-    // Логика SDSPI контрллера
+    // SD SPI controller
     sdspi_controller
         sdspi_controller
         (
@@ -466,7 +466,7 @@ module sd_card_controller
         );
 
 
-    // Выходы
+    // Outputs
     assign sd_disable_o          = sd_disable_r;
     assign sd_clk_full_speed_o   = sd_clk_full_speed_r;
     assign sd_is_idle_o          = idle_sn_w;

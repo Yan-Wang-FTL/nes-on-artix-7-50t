@@ -1,6 +1,6 @@
 
 /*
- * Description : NROM (№0) mapper module
+ * Description : NROM mapper (0)
  * Author      : Deltsov Ignatiy
  * License     : MIT, see LICENSE for details
  */
@@ -8,16 +8,16 @@
 
 module mapper_nrom
     (
-        input  wire [14:0] prg_rom_addr_i,         // Адрес обращения к постоянной памяти программы картриджа
-        input  wire [12:0] prg_ram_addr_i,         // Адрес обращения к оперативной памяти картриджа
-        input  wire [12:0] chr_mem_addr_i,         // Адрес обращения к видеопамяти картриджа
-        input  wire        hw_nametable_layout_i,  /* Тип "зеркалирования" оперативной видеопамяти,
-                                                    * "0" - горизонтальное, "1" - вертикальное */
+        input  wire [14:0] prg_rom_addr_i,         // CPU address within the PRG ROM window
+        input  wire [12:0] prg_ram_addr_i,         // PRG RAM address
+        input  wire [12:0] chr_mem_addr_i,         // CHR address
+        input  wire        hw_nametable_layout_i,  /* Hardware nametable mirroring
+                                                    * 0 = horizontal, 1 = vertical. */
 
-        output wire [18:0] nrom_prg_rom_addr_o,    // Расширенный адрес обращения к постоянной памяти программы картриджа
-        output wire [14:0] nrom_prg_ram_addr_o,    // Расширенный адрес обращения к оперативной памяти картриджа
-        output wire [17:0] nrom_chr_mem_addr_o,    // Расширенный адрес обращения к видеопамяти картриджа
-        output wire [ 2:0] nrom_nametable_layout_o // Используемая организация оперативной видеопамяти
+        output wire [18:0] nrom_prg_rom_addr_o,    // Mapped PRG ROM address
+        output wire [14:0] nrom_prg_ram_addr_o,    // Mapped PRG RAM address
+        output wire [17:0] nrom_chr_mem_addr_o,    // Mapped CHR address
+        output wire [ 2:0] nrom_nametable_layout_o // Nametable layout
     );
 
 

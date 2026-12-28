@@ -8,28 +8,28 @@
 
 module cross_clock_path
     #(
-        parameter DATA_WIDTH          = 8,       // Ширина данных, проходящих через пересечение доменов тактирования
-        parameter USE_ACKNOWLEDGEMENT = "TRUE"   // Имплементировать ли сигнал wd_ready_o, "TRUE" или "FALSE"
+        parameter DATA_WIDTH          = 8,       // Data width across the clock boundary
+        parameter USE_ACKNOWLEDGEMENT = "TRUE"   // Implement wd_ready_o ("TRUE" or "FALSE")
     )
     (
-        input  wire                  wd_clk_i,   // Сигнал тактирования логики записываемых данных
-        input  wire                  wd_rst_i,   // Сигнал сброса логики записываемых данных
-        input  wire                  wd_valid_i, // Сигнал валидности логики записываемых данных
-        input  wire [DATA_WIDTH-1:0] wd_data_i,  // Записываемые данные
-        output wire                  wd_ready_o, // Сигнал готовности к приёму новых записываемых данных
+        input  wire                  wd_clk_i,   // Source clock
+        input  wire                  wd_rst_i,   // Source reset
+        input  wire                  wd_valid_i, // Source data valid
+        input  wire [DATA_WIDTH-1:0] wd_data_i,  // Write data
+        output wire                  wd_ready_o, // Ready to accept new source data
 
-        input  wire                  rd_clk_i,   // Сигнал тактирования логики считываемых данных
-        input  wire                  rd_rst_i,   // Сигнал сброса логики считываемых данных
-        input  wire                  rd_ready_i, // Сигнал готовности принять новые данные
-        output wire [DATA_WIDTH-1:0] rd_data_o,  // Считываемые данные
-        output wire                  rd_valid_o  // Сигнал валидности считываемых данных
+        input  wire                  rd_clk_i,   // Destination clock
+        input  wire                  rd_rst_i,   // Destination reset
+        input  wire                  rd_ready_i, // Ready to accept new data
+        output wire [DATA_WIDTH-1:0] rd_data_o,  // Read data
+        output wire                  rd_valid_o  // Read data valid
     );
 
 
     localparam DW = DATA_WIDTH;
 
 
-    // Сигналы домена записи
+    // Write domain signals
     (* DONT_TOUCH = "TRUE" *)
     reg  [DW-1:0] wd_data_r;
     wire [DW-1:0] wd_data_next_w;
@@ -39,7 +39,7 @@ module cross_clock_path
     wire          wd_new_data_w;
     wire          wd_ready_w;
 
-    // Сигнал домена чтения
+    // Read domain signal
     (* DONT_TOUCH = "TRUE" *)
     reg  [DW-1:0] rd_data_r;
     wire [DW-1:0] rd_data_next_w;
@@ -51,7 +51,7 @@ module cross_clock_path
     wire [   2:0] rd_load_next_w;
 
 
-    // Защёлкивание входных данных домена записи
+    // Latch data in the write domain
     always @(posedge wd_clk_i)
         if (wd_rst_i) begin
             wd_load_r <= 1'b0;
@@ -70,8 +70,8 @@ module cross_clock_path
     assign wd_data_next_w = (wd_new_data_w) ?  wd_data_i : wd_data_r;
 
 
-    /* Пересечение доменов тактирования,
-     * защёлкивание входных данных в домене чтения */
+    /* Transfer the request across the clock boundary
+     * and capture the data in the read domain. */
     always @(posedge rd_clk_i)
         if (rd_rst_i) begin
             rd_load_r  <= 3'b000;
@@ -98,7 +98,7 @@ module cross_clock_path
         else                      rd_valid_next_r = rd_valid_r;
 
 
-    // Формирование сигнала подтверждения приёма данных доменом чтения
+    // Acknowledge receipt in the read domain
     generate
 
         if (USE_ACKNOWLEDGEMENT == "TRUE") begin: use_ack
@@ -156,7 +156,7 @@ module cross_clock_path
     endgenerate
 
 
-    // Выходы
+    // Outputs
     assign wd_ready_o = wd_ready_w;
 
     assign rd_valid_o = rd_valid_r;

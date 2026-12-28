@@ -11,28 +11,28 @@
 
 module video_output_controller
     (
-        input  wire       ppu_clk_i,          // Сигнал тактирования графического процессора
+        input  wire       ppu_clk_i,          // PPU clock
 
-        input  wire       vga_clk_i,          // Сигнал тактирования VGA
-        input  wire       vga_rst_i,          // Сигнал сброса VGA
+        input  wire       vga_clk_i,          // VGA clock
+        input  wire       vga_rst_i,          // VGA reset
 
-        input  wire [7:0] ppu_output_pixel_i, // Текущий выходной пиксель рендера PPU
-        input  wire [8:0] ppu_x_pos_i,        // Текущая горизонтальная координата рендера PPU
-        input  wire [8:0] ppu_y_pos_i,        // Текущая вертикальная координата рендера PPU
+        input  wire [7:0] ppu_output_pixel_i, // Current PPU output pixel
+        input  wire [8:0] ppu_x_pos_i,        // Horizontal PPU position
+        input  wire [8:0] ppu_y_pos_i,        // Vertical PPU position
 
-        output wire       vga_hsync_o,        // Сигнал горизонтальной синхронизации VGA
-        output wire       vga_vsync_o,        // Сигнал вертикальной синхронизации VGA
-        output wire [3:0] vga_red_o,          // Красная состовляющая цвета текущего отрисовываемого пкселя VGA
-        output wire [3:0] vga_green_o,        // Зелёная состовляющая цвета текущего отрисовываемого пкселя VGA
-        output wire [3:0] vga_blue_o          // Синяя состовляющая цвета текущего отрисовываемого пкселя VGA
+        output wire       vga_hsync_o,        // VGA horizontal sync
+        output wire       vga_vsync_o,        // VGA vertical sync
+        output wire [3:0] vga_red_o,          // VGA red component
+        output wire [3:0] vga_green_o,        // VGA green component
+        output wire [3:0] vga_blue_o          // VGA blue component
     );
 
 
-    // Границы и тайминги PPU -> VGA
+    // PPU-to-VGA boundaries and timing
     localparam ACTIVE_COLUMNS_PER_ROW         = 640;
     localparam ACTIVE_ROWS_PER_SCREEN         = 480;
-    localparam PPU_COLUMNS_PER_ROW            = 512; // Простой апскейл x2
-    localparam PPU_ROWS_PER_SCREEN            = 480; // Простой апскейл x2
+    localparam PPU_COLUMNS_PER_ROW            = 512; // Scale each axis by two
+    localparam PPU_ROWS_PER_SCREEN            = 480; // Scale each axis by two
     localparam ACT_CLMNS_RW                   = ACTIVE_COLUMNS_PER_ROW;
     localparam ACT_RWS_SCRN                   = ACTIVE_ROWS_PER_SCREEN;
     localparam PPU_CLMNS_RW                   = PPU_COLUMNS_PER_ROW;
@@ -48,7 +48,9 @@ module video_output_controller
     wire [9:0] vga_column_counter_w;
     wire [9:0] vga_row_counter_w;
 
-    wire [7:0] pixel_line_w [239:0];
+    // Store six palette bits per pixel in distributed RAM. This saves 122,880 bits
+    // over an 8-bit 256 x 240 buffer. Map out-of-range indices to black ($3F).
+    wire [5:0] pixel_line_w [239:0];
     wire       display_w;
 
     wire [8:0] ppu_x_coord_w;
@@ -64,7 +66,7 @@ module video_output_controller
     wire [7:0] vga_in_pixel_next_w;
 
 
-    // Контроллер VGA
+    // VGA controller
     vga_controller
         vga
         (
@@ -84,15 +86,15 @@ module video_output_controller
         );
 
 
-    /* Один такт требуется для извлечения пикселя из буффера, ещё один — на регистр vga_in_pixel_r,
-     * и ещё один — на регистры цветовых компонентов видеосигнала, поэтому (B2DL == 3) */
+    /* Start fetching three VGA cycles early (B2DL = 3). The buffer read,
+     * vga_in_pixel_r and the RGB output registers each take one cycle. */
     assign display_w = (vga_column_counter_w > (PPU_CLMNS_BOUNDS_RW - 1'b1 - B2DL))         &&
                        (vga_column_counter_w < (ACT_CLMNS_RW - PPU_CLMNS_BOUNDS_RW - B2DL)) &&
                        (vga_row_counter_w    < (ACT_RWS_SCRN));
 
-    /* Соответственно сигнал включения vga_in_pixel_r должен быть задержан на один такт — до извлечения
-     * данных из буффера. Переполнение счётчика vga_x_coord_r автоматически обрабатывает пересечение границы
-     * отрисовываемой строки ввиду того, что (PPU_COLUMNS_PER_ROW == 512) */
+    /* Delay the pixel enable by one cycle to match the buffer read.
+     * The 9-bit horizontal counter wraps naturally after 512 displayed
+     * columns, ready for the next line. */
     always @(posedge vga_clk_i)
         if (vga_rst_i) begin
             vga_x_coord_r  <= 9'h0;
@@ -106,30 +108,35 @@ module video_output_controller
             vga_in_pixel_r <= vga_in_pixel_next_w;
         end
 
+    // Dropping bit 0 repeats each pixel and each scanline twice. The 512 visible
+    // NES columns leave a 64-pixel border on each side of a 640-pixel VGA line.
     assign vga_x_addr_w        = vga_x_coord_r    [8:1];
     assign vga_y_addr_w        = vga_row_counter_w[8:1];
 
     assign vga_x_coord_next_w  = vga_x_coord_r + display_w;
-    assign vga_in_pixel_next_w = (vga_in_en_r) ? pixel_line_w[vga_y_addr_w] : 8'h0F;
+    assign vga_in_pixel_next_w = (vga_in_en_r) ? {2'b00, pixel_line_w[vga_y_addr_w]} : 8'h0F;
 
-    /* PPU начинает рендер, когда (ppu_x_pos_i == 1), и использует выходной регистр, на прохождение
-     * которого тратится один такт, поэтому 0-ой пиксель приходит в буффер, когда (ppu_x_pos_i == 2),
-     * и соответственно (PPU2BL == 1) */
+    /* The PPU starts rendering at x = 1. Its output register delays
+     * the first pixel until x = 2, so subtract the extra cycle
+     * when computing the write address (PPU2BL = 1). */
     assign ppu_x_coord_w       = ppu_x_pos_i - 1'b1 - PPU2BL;
     assign ppu_x_addr_w        = ppu_x_coord_w[7:0];
 
-    /* Буфер для преобразования разрешения изображения и таймингов графического процессора
-     * в разрешение и тайминги в формате VGA */
+    /* Buffer PPU pixels for scanout at the VGA resolution
+     * and pixel clock. */
     generate
+        // The PPU writes one row while VGA reads the same column from every row.
+        // The VGA row selects one result. Clocks are independent and share one frame,
+        // so scanout may show parts of two frames if the writer catches the reader.
         for (genvar i = 0; i < 240; i = i + 1) begin : ppu_to_vga_buffer
 
             assign ppu_wr_w[i] = (ppu_x_coord_w < 9'd256) && (ppu_y_pos_i == i);
 
 
-            // I-ый буфер строки
+            // One memory per NES scanline
             simple_dual_port_2_clock_ram
                 #(
-                    .DATA_WIDTH(8                 ),
+                    .DATA_WIDTH(6                 ),
                     .RAM_DEPTH (256               ),
                     .RAM_STYLE ("distributed"     ),
                     .INIT_VAL  (`MEM_INIT_VAL     ),
@@ -140,7 +147,7 @@ module video_output_controller
                     .clka_i    (ppu_clk_i         ),
                     .addra_i   (ppu_x_addr_w      ),
                     .wra_i     (ppu_wr_w[i]       ),
-                    .dina_i    (ppu_output_pixel_i),
+                    .dina_i    ((|ppu_output_pixel_i[7:6])? 6'h3F : ppu_output_pixel_i[5:0]),
                     .clkb_i    (vga_clk_i         ),
                     .addrb_i   (vga_x_addr_w      ),
                     .rdb_i     (display_w         ),

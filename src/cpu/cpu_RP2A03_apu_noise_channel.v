@@ -8,34 +8,34 @@
 
 module cpu_RP2A03_apu_noise_channel
     (
-        input  wire       clk_i,                  // Сигнал тактирования
-        input  wire       rst_i,                  // Сигнал сброса
+        input  wire       clk_i,                  // Clock
+        input  wire       rst_i,                  // Reset
 
-        input  wire       channel_regs_wr_i,      // Сигнал записи данных в регистры канала
-        input  wire [1:0] channel_regs_addr_i,    // Адрес регистра для записи
-        input  wire [7:0] channel_regs_wr_data_i, // Записываемые данные в регистры канала
+        input  wire       channel_regs_wr_i,      // Channel register write enable
+        input  wire [1:0] channel_regs_addr_i,    // Write register address
+        input  wire [7:0] channel_regs_wr_data_i, // Channel register write data
 
-        input  wire       half_frame_i,           // Сигнал синхронизации - флаг половины фрейма
-        input  wire       quarter_frame_i,        // Сигнал синхронизации - флаг четверти фрейма
+        input  wire       half_frame_i,           // Half-frame tick
+        input  wire       quarter_frame_i,        // Quarter-frame tick
 
-        input  wire       channel_enabled_i,      // Сигнал - "канал включен"
-        output wire       channel_is_active_o,    // Сигнал - "канал активен"
-        output wire [4:0] channel_output_o        // Выход канала
+        input  wire       channel_enabled_i,      // Channel enabled
+        output wire       channel_is_active_o,    // Channel active
+        output wire [4:0] channel_output_o        // Channel output
     );
 
 
-    // Адреса регистров канала
+    // Channel register addresses
     localparam [1:0] CONTROL_REG_ADDR             = 2'h0,
                      NOISE_SETUP_REG_ADDR         = 2'h2,
                      LENGTH_COUNTER_LOAD_REG_ADDR = 2'h3;
 
 
-    // Регистры канала
+    // Channel registers
     wire        control_reg_wr_w;
     wire        noise_setup_reg_wr_w;
     wire        length_counter_load_reg_wr_w;
 
-    // Сигналы управления каналом и генерации выхода
+    // Channel control and output signals
     reg  [11:0] timer_r;
     wire [11:0] timer_next_w;
     reg  [ 3:0] period_r;
@@ -66,13 +66,13 @@ module cpu_RP2A03_apu_noise_channel
     wire [ 4:0] envelope_level_x2_w;
 
 
-    // Декодирование доступа к регистрам
+    // Decode register accesses
     assign control_reg_wr_w             = channel_regs_wr_i && (channel_regs_addr_i == CONTROL_REG_ADDR);
     assign noise_setup_reg_wr_w         = channel_regs_wr_i && (channel_regs_addr_i == NOISE_SETUP_REG_ADDR);
     assign length_counter_load_reg_wr_w = channel_regs_wr_i && (channel_regs_addr_i == LENGTH_COUNTER_LOAD_REG_ADDR);
 
 
-    // Генерация выходного значения
+    // Generate the output
     always @(posedge clk_i)
         if (rst_i) begin
             period_r        <= 4'h0;
@@ -142,7 +142,7 @@ module cpu_RP2A03_apu_noise_channel
         endcase
 
 
-    // Контроллер счётчика длины ноты
+    // Length counter
     cpu_RP2A03_apu_length_counter
         length_counter
         (
@@ -160,7 +160,7 @@ module cpu_RP2A03_apu_noise_channel
         );
 
 
-    // Контроллер "огибающей"
+    // Envelope generator
     cpu_RP2A03_apu_envelope
         envelope
         (
@@ -178,7 +178,7 @@ module cpu_RP2A03_apu_noise_channel
         );
 
 
-    // Выходы
+    // Outputs
     assign channel_is_active_o = length_is_nzero_w;
     assign channel_output_o    = output_r;
 

@@ -11,37 +11,37 @@
 
 module ppu_RP2C02
     (
-        input  wire        clk_i,              // Сигнал тактирования
-        input  wire        mclk_i,             // Сигнал тактирования (negedge)
-        input  wire        rst_i,              // Сигнал сброса
+        input  wire        clk_i,              // Clock
+        input  wire        mclk_i,             // Falling-edge clock
+        input  wire        rst_i,              // Reset
 
-        output wire        chr_mem_mclk_o,     // Сигнал тактирования для видеопамяти картриджа
-        output wire        chr_mem_wr_o,       // Сигнал записи данных видеопамяти картриджа
-        output wire        chr_mem_rd_o,       // Сигнал чтения данных видеопамяти картриджа
-        output wire [12:0] chr_mem_addr_o,     // Адрес обращения к видеопамяти картриджа
-        output wire [ 7:0] chr_mem_wr_data_o,  // Записываемые данные видеопамяти картриджа
-        input  wire [ 7:0] chr_mem_rd_data_i,  // Читаемые данные видеопамяти картриджа
+        output wire        chr_mem_mclk_o,     // CHR memory clock
+        output wire        chr_mem_wr_o,       // CHR write enable
+        output wire        chr_mem_rd_o,       // CHR read enable
+        output wire [12:0] chr_mem_addr_o,     // CHR address
+        output wire [ 7:0] chr_mem_wr_data_o,  // CHR write data
+        input  wire [ 7:0] chr_mem_rd_data_i,  // CHR read data
 
-        input  wire        ppu_wr_i,           // Сигнал записи данных в регистры
-        input  wire        ppu_rd_i,           // Сигнал чтения данных из регистров
-        input  wire [ 2:0] ppu_addr_i,         // Адрес обращения к регистрам
-        input  wire [ 7:0] ppu_wr_data_i,      // Записываемые данные
-        output wire [ 7:0] ppu_rd_data_o,      // Читаемые данные
+        input  wire        ppu_wr_i,           // Register write enable
+        input  wire        ppu_rd_i,           // Register read enable
+        input  wire [ 2:0] ppu_addr_i,         // Register address
+        input  wire [ 7:0] ppu_wr_data_i,      // Write data
+        output wire [ 7:0] ppu_rd_data_o,      // Read data
 
-        input  wire [ 2:0] nametable_layout_i, // Используемая организация оперативной видеопамяти
+        input  wire [ 2:0] nametable_layout_i, // Nametable layout
 
-        output wire        ppu_nmi_o,          // Прерывание VBLANK
+        output wire        ppu_nmi_o,          // Vertical blank interrupt
 
-        output wire [ 7:0] ppu_output_pixel_o, // Текущий выходной пиксель рендера
-        output wire [ 8:0] ppu_x_pos_o,        // Текущая горизонтальная координата рендера
-        output wire [ 8:0] ppu_y_pos_o         // Текущая вертикальная координата рендера
+        output wire [ 7:0] ppu_output_pixel_o, // Current rendered pixel
+        output wire [ 8:0] ppu_x_pos_o,        // Horizontal rendering position
+        output wire [ 8:0] ppu_y_pos_o         // Vertical rendering position
 );
 
 
     `include "localparam_nametable_layout.vh"
 
 
-    // Регистры графического процессора
+    // PPU registers
     localparam [3:0] PPU_CONTROL_REG_ADDR = 0,
                      PPU_MASK_REG_ADDR    = 1,
                      PPU_STATUS_REG_ADDR  = 2,
@@ -55,7 +55,7 @@ module ppu_RP2C02
                      PPU_CURR_VRAM_ADDR   = 10;
 
 
-    // Сокращение для вариантов организации оперативной видеопамяти
+    // Short names for nametable layouts
     localparam [2:0] NTL_SSL              = NAMETABLE_LAYOUT_SINGLE_SCREEN_LOWER,
                      NTL_SSU              = NAMETABLE_LAYOUT_SINGLE_SCREEN_UPPER,
                      NTL_VM               = NAMETABLE_LAYOUT_VERTICAL_MIRRORING,
@@ -63,14 +63,14 @@ module ppu_RP2C02
                      NTL_FS               = NAMETABLE_LAYOUT_FOUR_SCREEN;
 
 
-    // Размер оперативной видеопамяти, памяти палитры, памяти спрайтов
+    // Nametable, palette and sprite memory sizes
     localparam       NAMETABLE_SIZE       = 4 * 1024;
     localparam       BG_PALETTE_SIZE      = 16;
     localparam       SP_PALETTE_SIZE      = 16;
     localparam       OAM_SIZE             = 256;
 
 
-    // Сигналы координат рендеринга
+    // Rendering coordinates
     reg  [ 8:0] x_pos_r;
     wire [ 8:0] x_pos_next_w;
     reg  [ 8:0] y_pos_r;
@@ -84,7 +84,7 @@ module ppu_RP2C02
     wire        bg_enabled_hold_w;
     wire        end_of_frame_w;
 
-    // Сигналы управления рендерингом
+    // Rendering controls
     wire [ 7:0] bg_y_scroll_w;
     wire [ 7:0] bg_x_scroll_w;
     wire [ 1:0] bg_nametable_select_w;
@@ -119,7 +119,7 @@ module ppu_RP2C02
     wire        sp_priority_w;
     wire        sp_size_mode_w;
 
-    // Регистры
+    // Registers
     reg  [ 7:0] control_reg_r;
     wire [ 7:0] control_reg_next_w;
     reg  [ 7:0] mask_reg_r;
@@ -137,7 +137,7 @@ module ppu_RP2C02
     reg         write_toggle_r;
     reg         write_toggle_next_r;
 
-    // Сигналы управления регистрами
+    // Register control signals
     reg         wr_r;
     wire        wr_next_w;
     reg         wr_prev_r;
@@ -161,8 +161,8 @@ module ppu_RP2C02
     wire        oam_data_reg_rd_w;
     wire        data_reg_wr_or_rd_w;
 
-    /* Сигналы регистров доступа к оперативной памяти
-     * в процессе рендеринга */
+    /* Registers that control video memory access
+     * during rendering. */
     wire        write_toggling_w;
     wire        _1st_scroll_reg_wr_w;
     wire        _2nd_scroll_reg_wr_w;
@@ -192,7 +192,7 @@ module ppu_RP2C02
     wire        vmem_addr_inc_select_w;
     wire [ 5:0] vmem_addr_inc_value_w;
 
-    // Сигнал VBLANK и прерывание
+    // Vertical blank flag and interrupt
     reg         vblanking_r;
     reg         vblanking_next_r;
     wire        vblank_start_pos_w;
@@ -204,7 +204,7 @@ module ppu_RP2C02
     wire        ppu_nmi_next_w;
     wire        nmi_enable_w;
 
-    // Сигналы обращения к памяти
+    // Memory access signals
     wire        pattern_table_mclk_w;
     wire        pattern_table_access_w;
     wire        pattern_table_rndr_w;
@@ -275,7 +275,7 @@ module ppu_RP2C02
     wire [ 7:0] sp_oam_addr_w;
     wire        sp_evaluation_in_progress_w;
 
-    // Сигналы формирования пикселя
+    // Pixel composition signals
     wire [ 3:0] bg_pixel_index_w;
     wire [ 3:0] sp_pixel_index_w;
     wire [ 1:0] bg_pattern_index_w;
@@ -289,7 +289,7 @@ module ppu_RP2C02
     reg  [ 7:0] output_pixel_next_r;
 
 
-    // Логика счётчиков горизонтальной и вертикальной координат рендеринга
+    // Advance the horizontal and vertical rendering counters
     always @(posedge clk_i)
         if (rst_i) begin
             x_pos_r      <= 9'd0;
@@ -321,7 +321,7 @@ module ppu_RP2C02
         endcase
 
 
-    // Логика рендера заднего фона
+    // Render background tiles
     ppu_RP2C02_background
         background
         (
@@ -360,7 +360,7 @@ module ppu_RP2C02
         );
 
 
-    // Логика рендера переднего фона
+    // Render foreground sprites
     ppu_RP2C02_sprites
         sprites
         (
@@ -397,7 +397,7 @@ module ppu_RP2C02
         );
 
 
-    // Формирование выходного пикселя
+    // Compose the output pixel
     always @(posedge clk_i)
         if   (rst_i) output_pixel_r <= 8'h3F;
         else         output_pixel_r <= output_pixel_next_r;
@@ -421,7 +421,7 @@ module ppu_RP2C02
         endcase
 
 
-    // Сигналы управления рендерингом
+    // Rendering controls
     assign bg_show_leftmost_pixels_w = mask_reg_next_w   [1];
     assign sp_show_leftmost_pixels_w = mask_reg_next_w   [2];
     assign bg_render_enabled_w       = mask_reg_next_w   [3];
@@ -456,7 +456,7 @@ module ppu_RP2C02
     assign ppu_is_rendering_w        = ppu_rendering_lines_w && ppu_render_enabled_w;
 
 
-    // Логика сигнала VBLANK и прерывания
+    // Generate the vertical blank flag and interrupt
     always @(posedge clk_i)
         if (rst_i) begin
             vblanking_r <= 1'b0;
@@ -481,7 +481,7 @@ module ppu_RP2C02
         else                          vblanking_next_r = vblanking_r;
 
 
-    // Логика сигналов управления памятью и регистрами
+    // Control memory and register accesses
     always @(posedge clk_i)
         if (rst_i) begin
             wr_r       <= 1'b0;
@@ -619,7 +619,7 @@ module ppu_RP2C02
         endcase
 
 
-    // Регистры графического процессора
+    // PPU registers
     always @(posedge clk_i)
         if (rst_i) begin
             status_reg_r    <= 3'h4;
@@ -685,7 +685,7 @@ module ppu_RP2C02
         endcase
 
 
-    // Логика регистров, управляющих доступом к оперативной видеопамяти в процессе рендеринга
+    // Update video memory address registers during rendering
     always @(posedge clk_i)
         begin
             temp_vmem_addr_reg_r <= temp_vmem_addr_reg_next_r;
@@ -777,7 +777,7 @@ module ppu_RP2C02
         endcase
 
 
-    // Оперативная видеопамять
+    // Nametable RAM
     single_port_no_change_ram
         #(
             .DATA_WIDTH(8                   ),
@@ -797,7 +797,7 @@ module ppu_RP2C02
         );
 
 
-    // Память палитры для заднего фона
+    // Background palette RAM
     single_port_no_change_ram
         #(
             .DATA_WIDTH(8                   ),
@@ -817,7 +817,7 @@ module ppu_RP2C02
         );
 
 
-    // Память палитры для переднего фона
+    // Sprite palette RAM
     single_port_no_change_ram
         #(
             .DATA_WIDTH(8                   ),
@@ -837,7 +837,7 @@ module ppu_RP2C02
         );
 
 
-    // Память спрайтов переднего фона
+    // Sprite attribute memory (OAM)
     single_port_no_change_ram
         #(
             .DATA_WIDTH(8                   ),
@@ -857,7 +857,7 @@ module ppu_RP2C02
         );
 
 
-    // Выходы
+    // Outputs
     assign chr_mem_mclk_o     = pattern_table_mclk_w;
     assign chr_mem_wr_o       = pattern_table_wr_w;
     assign chr_mem_rd_o       = pattern_table_rd_w;

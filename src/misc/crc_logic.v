@@ -8,20 +8,20 @@
 
 module crc_logic
     #(
-        parameter WIDTH            = 16,          // Ширина сдвигового регистра
-        parameter NORMAL_REPRESENT = 16'h1021,    /* Нормальное представление полинома — генератора CRC,
+        parameter WIDTH            = 16,          // Shift register width
+        parameter NORMAL_REPRESENT = 16'h1021,    /* CRC generator polynomial in normal form,
                                                    * CRC-16-CCITT == 0x1021, CRC-7 == 0x9 */
-        parameter INITIAL_VALUE    = 16'h0        // Начальное значение триггеров в сдвиговом регистре
+        parameter INITIAL_VALUE    = 16'h0        // Initial shift register value
     )
     (
-        input  wire             clk_i,            // Сигнал тактирования
-        input  wire             rst_i,            // Сигнал сброса
+        input  wire             clk_i,            // Clock
+        input  wire             rst_i,            // Reset
 
-        input  wire             data_bit_i,       // Входной бит данных
-        input  wire             data_bit_valid_i, // Сигнал валидности бита даных
-        input  wire             shift_bit_out_i,  // Сигнал "выталкивания" данных из регистра в обход обратной связи
-        output wire [WIDTH-1:0] crc_word_o,       // Выходное слово CRC
-        output wire             crc_bit_o         // Выходной бит CRC
+        input  wire             data_bit_i,       // Input data bit
+        input  wire             data_bit_valid_i, // Input bit valid
+        input  wire             shift_bit_out_i,  // Shift out the CRC while bypassing feedback
+        output wire [WIDTH-1:0] crc_word_o,       // CRC word
+        output wire             crc_bit_o         // Serial CRC output bit
     );
 
 

@@ -8,27 +8,27 @@
 
 module spi_phy
     (
-        input  wire clk_i,                    // Сигнал тактирования
-        input  wire rst_i,                    // Сигнал сброса
+        input  wire clk_i,                    // Clock
+        input  wire rst_i,                    // Reset
 
-        output wire spi_clk_o,                // Сигнал тактирования SPI
-        output wire spi_ncs_o,                // Сигнал выбора ведомого SPI
-        output wire spi_ncs_en_o,             // Сигнал активации выхода выбора ведомого (управление буфером с 3-им состоянием)
-        output wire spi_mosi_o,               // Сигнал данных от ведущего к ведомому SPI
-        output wire spi_mosi_en_o,            // Сигнал активации выхода данных от ведущего (управление буфером с 3-им состоянием)
+        output wire spi_clk_o,                // SPI clock
+        output wire spi_ncs_o,                // SPI chip select
+        output wire spi_ncs_en_o,             // Enable the tri-state chip-select driver
+        output wire spi_mosi_o,               // SPI data to the card (MOSI)
+        output wire spi_mosi_en_o,            // Enable the tri-state MOSI driver
 
-        input  wire phy_start_transferring_i, // Сигнал начала транзакции SPI, активация линии "chip select"
-        input  wire phy_stop_transferring_i,  // Сигнал окончания транзакции SPI, деактивация линии "chip select"
-        input  wire phy_data_bit_i,           // Текущий бит данных для передачи по линии MOSI
-        input  wire phy_data_transmitting_i,  // Сигнал передачи данных от ведущего устройства по линии MOSI
-        input  wire phy_ncs_enable_i,         // Сигнал разрешения активации "chip enable"
-        output wire phy_is_idle_o,            // SPI находится в состоянии ожидания новго цикла работы
-        output wire phy_sets_mosi_o,          // Такт выставления данных на MOSI (spi clk negedge)
-        output wire phy_gets_miso_o           // Такт приёма данных по MISO (spi clk posedge)
+        input  wire phy_start_transferring_i, // Start a transaction and assert chip select
+        input  wire phy_stop_transferring_i,  // End a transaction and release chip select
+        input  wire phy_data_bit_i,           // Current MOSI bit
+        input  wire phy_data_transmitting_i,  // Transmit data on MOSI
+        input  wire phy_ncs_enable_i,         // Allow chip select assertion
+        output wire phy_is_idle_o,            // SPI ready for a new transaction
+        output wire phy_sets_mosi_o,          // Drive MOSI on the falling SPI clock edge
+        output wire phy_gets_miso_o           // Sample MISO on the rising SPI clock edge
     );
 
 
-    // Состояния конечного автомата
+    // State machine encodings
     localparam [2:0] IDLE                     = 0,
                      SET_NCS                  = 1,
                      SET_CLK_NEGEDGE_SET_MOSI = 2,
@@ -37,7 +37,7 @@ module spi_phy
                      RESET_NCS                = 5;
 
 
-    // Конечный автомат
+    // State machine
     reg  [2:0] state_r;
     reg  [2:0] state_next_r;
 
@@ -47,7 +47,7 @@ module spi_phy
     wire       spi_mosi_update_condition_w;
     wire       spi_check_stop_w;
 
-    // Сигналы управления SPI
+    // SPI control signals
     reg  [4:0] ncs_counter_r;
     reg  [4:0] ncs_counter_next_r;
     wire       set_ncs_ready_w;
@@ -69,7 +69,7 @@ module spi_phy
     wire       spi_mosi_en_next_w;
 
 
-    // Логика конечного автомата
+    // State machine logic
     always @(posedge clk_i)
         if   (rst_i) state_r <= 3'h0;
         else         state_r <= state_next_r;
@@ -102,7 +102,7 @@ module spi_phy
     assign spi_check_stop_w              = set_clk_posedge_get_miso_sn_w;
 
 
-    // Логика сигналов SPI
+    // Generate SPI signals
     always @(posedge clk_i or posedge rst_i)
         if (rst_i) begin
             spi_ncs_r     <= 1'b1;
@@ -180,7 +180,7 @@ module spi_phy
         endcase
 
 
-    // Выходы
+    // Outputs
     assign spi_clk_o       = spi_clk_r;
     assign spi_ncs_o       = spi_ncs_r;
     assign spi_ncs_en_o    = spi_ncs_en_r;

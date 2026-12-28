@@ -8,41 +8,41 @@
 
 module ddr2_controller_interface
     (
-        output wire [12:0] ddr2_addr_o,           // Линии адреса DDR памяти
-        output wire [ 2:0] ddr2_ba_o,             // Линии адреса банка DDR памяти
-        output wire        ddr2_ras_n_o,          // Линия команды DDR памяти "row address strobe"
-        output wire        ddr2_cas_n_o,          // Линия команды DDR памяти "column address strobe"
-        output wire        ddr2_we_n_o,           // Линия команды DDR памяти "write enable"
-        output wire [ 0:0] ddr2_ck_p_o,           // Дифференциальный вход сигнала тактирования DDR памяти
-        output wire [ 0:0] ddr2_ck_n_o,           // Дифференциальный вход сигнала тактирования DDR памяти
-        output wire [ 0:0] ddr2_cke_o,            // Линия активации тактирования DDR памяти
-        output wire [ 0:0] ddr2_cs_n_o,           // Линия выбора DDR памяти "chip select"
-        output wire [ 1:0] ddr2_dm_o,             // Линии маскирования входных данных DDR памяти
-        output wire [ 0:0] ddr2_odt_o,            // Активация встроенного в память сопротивления для соглосования портов DDR памяти
-        inout  wire [15:0] ddr2_dq_io,            // Линии данных DDR памяти
-        inout  wire [ 1:0] ddr2_dqs_p_io,         // Дифференциальные линии стробирования данных DDR памяти
-        inout  wire [ 1:0] ddr2_dqs_n_io,         // Дифференциальные линии стробирования данных DDR памяти
+        output wire [12:0] ddr2_addr_o,           // DDR address
+        output wire [ 2:0] ddr2_ba_o,             // DDR bank address
+        output wire        ddr2_ras_n_o,          // Row address strobe
+        output wire        ddr2_cas_n_o,          // Column address strobe
+        output wire        ddr2_we_n_o,           // DDR write enable
+        output wire [ 0:0] ddr2_ck_p_o,           // Differential clock to the DDR device
+        output wire [ 0:0] ddr2_ck_n_o,           // Differential clock to the DDR device
+        output wire [ 0:0] ddr2_cke_o,            // DDR clock enable
+        output wire [ 0:0] ddr2_cs_n_o,           // DDR chip select
+        output wire [ 1:0] ddr2_dm_o,             // DDR write data mask
+        output wire [ 0:0] ddr2_odt_o,            // DDR on-die termination enable
+        inout  wire [15:0] ddr2_dq_io,            // Bidirectional DDR data bus
+        inout  wire [ 1:0] ddr2_dqs_p_io,         // Differential DDR data strobes
+        inout  wire [ 1:0] ddr2_dqs_n_io,         // Differential DDR data strobes
 
-        input  wire        ddr2_cntrl_clk_i,      // Сигнал тактирования контроллера DDR памяти
-        input  wire        ddr2_cntrl_rst_i,      // Сигнал сброса контроллера DDR памяти
-        output wire        ui_clk_o,              // Сигнал тактирования интерфейса контроллера DDR памяти
-        output wire        ui_rst_o,              // Сигнал сброса интерфейса контроллера DDR памяти
+        input  wire        ddr2_cntrl_clk_i,      // DDR controller clock
+        input  wire        ddr2_cntrl_rst_i,      // DDR controller reset
+        output wire        ui_clk_o,              // DDR user interface clock
+        output wire        ui_rst_o,              // DDR user interface reset
 
-        input  wire        rd_request_i,          // Запрос на чтение данных из DDR памяти
-        input  wire [26:0] rd_address_i,          // Адрес для чтения данных из DDR памяти
-        output wire [ 7:0] rd_data_o,             // Читаемые данные из DDR памяти
-        output wire        rd_data_valid_o,       // Флаг валидности прочитанных данных
+        input  wire        rd_request_i,          // DDR read request
+        input  wire [26:0] rd_address_i,          // DDR read address
+        output wire [ 7:0] rd_data_o,             // DDR read data
+        output wire        rd_data_valid_o,       // Read data valid
 
-        input  wire        wr_request_i,          // Запрос на запись данных в DDR память
-        input  wire [26:0] wr_address_i,          // Адрес для запис данных в DDR память
-        input  wire [ 7:0] wr_data_i,             // Записываемые данные в DDR память
+        input  wire        wr_request_i,          // DDR write request
+        input  wire [26:0] wr_address_i,          // DDR write address
+        input  wire [ 7:0] wr_data_i,             // DDR write data
 
-        output wire        cntrl_iface_is_idle_o, // Интерфейс контроллера DDR памяти находится в режиме ожидания
-        output wire        init_calib_complete_o  // Калибровка DDR памяти завершена, контроллер доступен
+        output wire        cntrl_iface_is_idle_o, // DDR interface idle
+        output wire        init_calib_complete_o  // DDR calibration complete and controller ready
     );
 
 
-    // Состояние конченого автомата
+    // State machine encoding
     localparam [2:0] WAIT_CALIBRATION    = 0,
                      IDLE_WAIT_READ_DATA = 1,
                      SET_WRITE_CMD       = 2,
@@ -50,17 +50,17 @@ module ddr2_controller_interface
                      SET_WRITE_DATA_H    = 4,
                      SET_READ_CMD        = 5;
 
-    // Команды для контроллера DDR памяти
+    // DDR controller commands
     localparam [2:0] CMD_WRITE           = 3'b000,
                      CMD_READ            = 3'b001;
 
 
-    // Сигналы конного автомата
+    // State machine signals
     reg  [  2:0] state_r;
     reg  [  2:0] state_next_r;
     wire         idle_wait_read_data_sn_w;
 
-    // Выходные данные
+    // Output data
     reg          wr_request_r;
     reg          wr_request_next_r;
     reg  [ 26:0] wr_address_r;
@@ -72,7 +72,7 @@ module ddr2_controller_interface
     reg  [ 26:0] rd_address_r;
     wire [ 26:0] rd_address_next_w;
 
-    // Сигналы интерфейсу от контроллера DDR памяти
+    // Signals from the DDR controller
     wire         ui_clk_w;
     wire         ui_rst_w;
     wire         init_calib_complete_w;
@@ -83,7 +83,7 @@ module ddr2_controller_interface
     wire         app_rd_data_end_w;
     wire [ 63:0] app_rd_data_w;
 
-    // Сигнаы логики интерфейса
+    // Interface control signals
     reg  [  2:0] app_cmd_r;
     reg  [  2:0] app_cmd_next_r;
     reg          app_en_r;
@@ -110,7 +110,7 @@ module ddr2_controller_interface
     wire         read_data_valid_next_w;
 
 
-    // Логичка конечного автомата
+    // State transitions
     always @(posedge ui_clk_w)
         if   (ui_rst_w) state_r <= 3'h0;
         else            state_r <= state_next_r;
@@ -151,7 +151,7 @@ module ddr2_controller_interface
     assign idle_wait_read_data_sn_w = (state_next_r == IDLE_WAIT_READ_DATA);
 
 
-    // "Защёлкиваем" входные запросы с данными
+    // Capture incoming requests and their data
     always @(posedge ui_clk_w)
         if (ui_rst_w) begin
             wr_request_r <= 1'b0;
@@ -193,7 +193,7 @@ module ddr2_controller_interface
         endcase
 
 
-    // Логика интерфейса к контроллеру DDR памяти
+    // Drive the DDR controller interface
     always @(posedge ui_clk_w or posedge ui_rst_w)
         if (ui_rst_w) begin
             app_en_r          <= 1'b0;
@@ -284,7 +284,7 @@ module ddr2_controller_interface
         endcase
 
 
-    // Контроллер DDR2 памяти
+    // DDR2 memory controller
     ddr2_controller
         ddr2_controller
         (
@@ -333,7 +333,7 @@ module ddr2_controller_interface
         );
 
 
-    // Выходы
+    // Outputs
     assign ui_clk_o              = ui_clk_w;
     assign ui_rst_o              = ui_rst_w;
 

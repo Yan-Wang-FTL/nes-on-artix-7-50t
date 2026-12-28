@@ -4,32 +4,32 @@
  * Author      : Deltsov Ignatiy
  * License     : MIT, see LICENSE for details
  *
- * NES gamepad "A"      — keyboard "Q"
- * NES gamepad "B"      — keyboard "W"
- * NES gamepad "SELECT" — keyboard "SPACE"
- * NES gamepad "START"  — keyboard "ENTER"
- * NES gamepad "UP"     — keyboard "UP ARROW"    or "8 NUMPAD"
- * NES gamepad "DOWN"   — keyboard "DOWN ARROW"  or "2 NUMPAD"
- * NES gamepad "LEFT"   — keyboard "LEFT ARROW"  or "4 NUMPAD"
- * NES gamepad "RIGHT"  — keyboard "RIGHT ARROW" or "6 NUMPAD"
+ * NES A       = Q
+ * NES B       = W
+ * NES SELECT  = Space
+ * NES START   = Enter
+ * NES UP      = Up arrow or keypad 8
+ * NES DOWN    = Down arrow or keypad 2
+ * NES LEFT    = Left arrow or keypad 4
+ * NES RIGHT   = Right arrow or keypad 6
  */
 
 
 module ps2_receiver
     (
-        input  wire       clk_i,          // Сигнал тактирования
-        input  wire       rst_i,          // Сигнал сброса
+        input  wire       clk_i,          // Clock
+        input  wire       rst_i,          // Reset
 
-        input  wire       ps2_clk_i,      // Сигнал PS/2 интерфейса — тактирование
-        input  wire       ps2_data_i,     // Сигнал PS/2 интерфейса — данные
+        input  wire       ps2_clk_i,      // PS/2 clock
+        input  wire       ps2_data_i,     // PS/2 data
 
-        input  wire       buffer_ready_i, // Сигнал готовности к приёму выходных данных
-        output wire [7:0] data_o,         // Выходные данные
-        output wire       data_valid_o    // Сигнал валидности выходных данных
+        input  wire       buffer_ready_i, // Output consumer ready
+        output wire [7:0] data_o,         // Output data
+        output wire       data_valid_o    // Output data valid
     );
 
 
-    // Make и break коды клавиш в интерфейсе PS/2
+    // PS/2 make and break codes
     localparam [23:0] Q_MAKE          = 24'h00_00_15,
                       Q_BREAK         = 24'h00_F0_15,
                       W_MAKE          = 24'h00_00_1D,
@@ -56,7 +56,7 @@ module ps2_receiver
                       R6_NUMPAD_BREAK = 24'h00_F0_74;
 
 
-    // Порядковый номер кнопки в выходном байте
+    // Button bit positions in the controller byte
     localparam A_BUTTON_POS      = 0,
                B_BUTTON_POS      = 1,
                SELECT_BUTTON_POS = 2,
@@ -67,13 +67,13 @@ module ps2_receiver
                RIGHT_BUTTON_POS  = 7;
 
 
-    // Сигналы интерфейса
+    // Interface signals
     reg         ps2_clk_r;
     reg         ps2_clk_prev_r;
     reg         ps2_data_r;
     wire        clk_negedge_w;
 
-    // Приём данных по интерфейсу PS/2
+    // Receive PS/2 data
     reg  [ 3:0] edge_counter_r;
     reg  [ 3:0] edge_counter_next_r;
     reg  [ 7:0] received_data_r;
@@ -89,7 +89,7 @@ module ps2_receiver
     wire        no_ext_key_code_w;
     wire        sequence_completed_w;
 
-    // Сигналы декодирования принятых кодов
+    // Scan code decoder signals
     reg  [ 7:0] keys_new_data_r;
     reg  [ 7:0] keys_new_data_next_r;
     reg         keys_new_data_valid_r;
@@ -110,7 +110,7 @@ module ps2_receiver
     wire [ 7:0] keys_new_vals_w;
 
 
-    // Приём скан-кодов клавиш по интерфейсу PS/2
+    // Receive keyboard scan codes over PS/2
     always @(posedge clk_i)
         if (rst_i) begin
             ps2_clk_prev_r  <= 1'b1;
@@ -163,7 +163,7 @@ module ps2_receiver
         endcase
 
 
-    // Декодирование скан-кодов и формирование выходного байта
+    // Decode scan codes into the controller byte
     always @(posedge clk_i)
         if (rst_i) begin
             keys_new_data_valid_r <= 1'b0;
@@ -248,12 +248,12 @@ module ps2_receiver
         endcase
 
 
-    // Выходы
+    // Outputs
     assign data_o       = keys_out_data_r;
     assign data_valid_o = keys_out_data_valid_r;
 
 
-    // Функции для установки и сброса соответствующего заданной позиции бита в "слове"
+    // Set or clear a bit at a specified position in a word
     localparam WD = 8;
     function [WD-1:0] __set_bit__(input [WD-1:0] word, input integer bit_pos);
         begin

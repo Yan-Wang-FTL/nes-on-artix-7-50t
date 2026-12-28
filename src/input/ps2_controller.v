@@ -4,37 +4,37 @@
  * Author      : Deltsov Ignatiy
  * License     : MIT, see LICENSE for details
  *
- * NES gamepad "A"      — keyboard "Q"
- * NES gamepad "B"      — keyboard "W"
- * NES gamepad "SELECT" — keyboard "SPACE"
- * NES gamepad "START"  — keyboard "ENTER"
- * NES gamepad "UP"     — keyboard "UP ARROW"    or "8 NUMPAD"
- * NES gamepad "DOWN"   — keyboard "DOWN ARROW"  or "2 NUMPAD"
- * NES gamepad "LEFT"   — keyboard "LEFT ARROW"  or "4 NUMPAD"
- * NES gamepad "RIGHT"  — keyboard "RIGHT ARROW" or "6 NUMPAD"
+ * NES A       = Q
+ * NES B       = W
+ * NES SELECT  = Space
+ * NES START   = Enter
+ * NES UP      = Up arrow or keypad 8
+ * NES DOWN    = Down arrow or keypad 2
+ * NES LEFT    = Left arrow or keypad 4
+ * NES RIGHT   = Right arrow or keypad 6
  */
 
 
 module ps2_controller
     (
-        input  wire       clk_i,          // Сигнал тактирования
-        input  wire       rst_i,          // Сигнал сброса
+        input  wire       clk_i,          // Clock
+        input  wire       rst_i,          // Reset
 
-        input  wire       ps2_clk_i,      // Сигнал PS/2 интерфейса — тактирование
-        input  wire       ps2_data_i,     // Сигнал PS/2 интерфейса — данные
+        input  wire       ps2_clk_i,      // PS/2 clock
+        input  wire       ps2_data_i,     // PS/2 data
 
-        input  wire       buffer_ready_i, // Сигнал готовности к приёму выходных данных
-        output wire [7:0] data_o,         // Выходные данные
-        output wire       data_valid_o    // Сигнал валидности выходных данных
+        input  wire       buffer_ready_i, // Output consumer ready
+        output wire [7:0] data_o,         // Output data
+        output wire       data_valid_o    // Output data valid
     );
 
 
-    // Сигналы входного фильтра
+    // Input filter signals
     wire ps2_clk_gated_w;
     wire ps2_data_gated_w;
 
 
-    // Входной фильтр для PS/2 clk
+    // Filter the PS/2 clock
     input_filter
         #(
             .LENGTH        (3               ),
@@ -51,7 +51,7 @@ module ps2_controller
         );
 
 
-    // Входной фильтр для PS/2 data
+    // Filter the PS/2 data line
     input_filter
         #(
             .LENGTH        (3               ),
@@ -68,7 +68,7 @@ module ps2_controller
         );
 
 
-    // Логика PS/2 приёмника
+    // PS/2 receiver
     ps2_receiver
         ps2_receiver
         (

@@ -1,6 +1,6 @@
 
 /*
- * Description : MMC1 (№1) mapper module
+ * Description : MMC1 mapper (1)
  * Author      : Deltsov Ignatiy
  * License     : MIT, see LICENSE for details
  */
@@ -8,32 +8,32 @@
 
 module mapper_mmc1
     (
-        input  wire        clk_i,                   // Сигнал тактирования
-        input  wire        rst_i,                   // Сигнал сброса
+        input  wire        clk_i,                   // Clock
+        input  wire        rst_i,                   // Reset
 
-        input  wire        mapper_wr_i,             // Сигнал записи в регистры маппера
-        input  wire [14:0] mapper_addr_i,           // Адрес обращения к регистрам маппера
-        input  wire [ 7:0] mapper_wr_data_i,        // Записываемые данные в регистры маппера
+        input  wire        mapper_wr_i,             // Mapper register write enable
+        input  wire [14:0] mapper_addr_i,           // Mapper register address
+        input  wire [ 7:0] mapper_wr_data_i,        // Mapper register write data
 
-        input  wire [14:0] prg_rom_addr_i,          // Адрес обращения к постоянной памяти программы картриджа
-        input  wire [12:0] prg_ram_addr_i,          // Адрес обращения к оперативной памяти картриджа
-        input  wire [12:0] chr_mem_addr_i,          // Адрес обращения к видеопамяти картриджа
+        input  wire [14:0] prg_rom_addr_i,          // CPU address within the PRG ROM window
+        input  wire [12:0] prg_ram_addr_i,          // PRG RAM address
+        input  wire [12:0] chr_mem_addr_i,          // CHR address
 
-        input  wire        prg_rom_is_512k_i,       // Постояная память картриджа равна 512 Кбайтам
-        input  wire        chr_mem_is_ram_i,        // Видеопамять картриджа реализована на ОЗУ
+        input  wire        prg_rom_is_512k_i,       // Cartridge has 512 KiB of PRG ROM
+        input  wire        chr_mem_is_ram_i,        // Cartridge uses CHR RAM
 
-        output wire [18:0] mmc1_prg_rom_addr_o,     // Расширенный адрес обращения к постоянной памяти программы картриджа
-        output wire [14:0] mmc1_prg_ram_addr_o,     // Расширенный адрес обращения к оперативной памяти картриджа
-        output wire [17:0] mmc1_chr_mem_addr_o,     // Расширенный адрес обращения к видеопамяти картриджа
-        output wire [ 2:0] mmc1_nametable_layout_o, // Используемая организация оперативной видеопамяти
-        output wire        mmc1_prg_ram_en_o        // Сигнал разрешения работы оперативной памяти на картридже
+        output wire [18:0] mmc1_prg_rom_addr_o,     // Mapped PRG ROM address
+        output wire [14:0] mmc1_prg_ram_addr_o,     // Mapped PRG RAM address
+        output wire [17:0] mmc1_chr_mem_addr_o,     // Mapped CHR address
+        output wire [ 2:0] mmc1_nametable_layout_o, // Nametable layout
+        output wire        mmc1_prg_ram_en_o        // Cartridge PRG RAM enable
     );
 
 
     `include "localparam_nametable_layout.vh"
 
 
-    // Сигналы регистров
+    // Register signals
     reg  [ 4:0] shifter_r;
     reg  [ 4:0] shifter_next_r;
     reg  [ 2:0] counter_r;
@@ -63,7 +63,7 @@ module mapper_mmc1
     wire        chrb1_reg_wr_w;
     wire        prgb_reg_wr_w;
 
-    // Сигналы маппинга
+    // Address mapping signals
     reg  [18:0] mmc1_prg_rom_addr_r;
     reg  [14:0] mmc1_prg_ram_addr_r;
     reg  [17:0] mmc1_chr_mem_addr_r;
@@ -79,7 +79,7 @@ module mapper_mmc1
     wire        sx_prg_ram_a14_w;
 
 
-    // Логика записи данных от процессора в регистры маппера
+    // Handle CPU writes to mapper registers
     always @(posedge clk_i)
         if (rst_i) begin
             cntrl_reg_r <= 5'h0C;
@@ -148,7 +148,7 @@ module mapper_mmc1
         endcase
 
 
-    // Логика маппинга
+    // Map CPU and PPU addresses
     assign mmc1_nametable_layout_w =  {1'b0, cntrl_reg_r[1:0]};
     assign mmc1_prg_ram_en_w       = ~prgb_reg_r [4];
 

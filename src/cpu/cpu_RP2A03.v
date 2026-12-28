@@ -11,81 +11,81 @@
 
 module cpu_RP2A03
     (
-        input  wire        clk_i,             // Сигнал тактирования
-        input  wire        mclk_i,            // Сигнал тактирования (negedge)
-        input  wire        rst_i,             // Сигнал сброса
+        input  wire        clk_i,             // Clock
+        input  wire        mclk_i,            // Falling-edge clock
+        input  wire        rst_i,             // Reset
 
-        input  wire        ppu_nmi_i,         // Прерывание от графического процессора
-        input  wire        mapper_irq_i,      // Прерывание от мапперов
+        input  wire        ppu_nmi_i,         // PPU interrupt
+        input  wire        mapper_irq_i,      // Mapper IRQ
 
-        output wire        prg_rom_mclk_o,    // Сигнал тактирования для постоянной памяти картриджа
-        output wire        prg_rom_rst_o,     // Сигнас сброса постоянной памяти картриджа (для логики кросс-клока)
-        output wire        prg_rom_rd_o,      // Сигнал чтения данных постоянной памяти картриджа
-        output wire [14:0] prg_rom_addr_o,    // Адрес обращения к постоянной памяти картриджа
-        input  wire [ 7:0] prg_rom_rd_data_i, // Читаемые данные постоянной памяти картриджа
+        output wire        prg_rom_mclk_o,    // PRG ROM clock
+        output wire        prg_rom_rst_o,     // Reset the PRG ROM clock crossing
+        output wire        prg_rom_rd_o,      // PRG ROM read enable
+        output wire [14:0] prg_rom_addr_o,    // PRG ROM address
+        input  wire [ 7:0] prg_rom_rd_data_i, // PRG ROM read data
 
-        output wire        prg_ram_mclk_o,    // Сигнал тактирования для оперативной памяти картриджа
-        output wire        prg_ram_wr_o,      // Сигнал записи данных оперативной памяти картриджа
-        output wire        prg_ram_rd_o,      // Сигнал чтения данных оперативной памяти картриджа
-        output wire [12:0] prg_ram_addr_o,    // Адрес обращения к оперативной памяти картриджа
-        output wire [ 7:0] prg_ram_wr_data_o, // Записываемые данные оперативной памяти картриджа
-        input  wire [ 7:0] prg_ram_rd_data_i, // Читаемые данные оперативной памяти картриджа
+        output wire        prg_ram_mclk_o,    // PRG RAM clock
+        output wire        prg_ram_wr_o,      // PRG RAM write enable
+        output wire        prg_ram_rd_o,      // PRG RAM read enable
+        output wire [12:0] prg_ram_addr_o,    // PRG RAM address
+        output wire [ 7:0] prg_ram_wr_data_o, // PRG RAM write data
+        input  wire [ 7:0] prg_ram_rd_data_i, // PRG RAM read data
 
-        output wire        ppu_wr_o,          // Сигнал записи данных в регистры графического процессора
-        output wire        ppu_rd_o,          // Сигнал чтения данных из регистров графического процессора
-        output wire [ 2:0] ppu_addr_o,        // Адрес обращения к регистрам графического процессора
-        output wire [ 7:0] ppu_wr_data_o,     // Записываемые данные графического процессора
-        input  wire [ 7:0] ppu_rd_data_i,     // Читаемые данные графического процессора
+        output wire        ppu_wr_o,          // PPU register write enable
+        output wire        ppu_rd_o,          // PPU register read enable
+        output wire [ 2:0] ppu_addr_o,        // PPU register address
+        output wire [ 7:0] ppu_wr_data_o,     // PPU register write data
+        input  wire [ 7:0] ppu_rd_data_i,     // PPU register read data
 
-        output wire        mapper_clk_o,      // Сигнал тактирования мапперов
-        output wire        mapper_rst_o,      // Сигнал сброса мапперов
-        output wire        mapper_wr_o,       // Сигнал записи в регистры мапперов
-        output wire [14:0] mapper_addr_o,     // Адрес обращения к регистрам мапперов
-        output wire [ 7:0] mapper_wr_data_o,  // Записываемые данные мапперов
+        output wire        mapper_clk_o,      // Mapper clock
+        output wire        mapper_rst_o,      // Mapper reset
+        output wire        mapper_wr_o,       // Mapper register write enable
+        output wire [14:0] mapper_addr_o,     // Mapper register address
+        output wire [ 7:0] mapper_wr_data_o,  // Mapper register write data
 
-        input  wire [ 7:0] device_1_input_i,  // Данные 1-го устройства ввода
-        input  wire [ 7:0] device_2_input_i,  // Данные 2-го устройства ввода
+        input  wire [ 7:0] device_1_input_i,  // Controller 1 data
+        input  wire [ 7:0] device_2_input_i,  // Controller 2 data
 
-        output wire [15:0] apu_output_o,      // Выход аудиопроцессора в формате PCM
+        output wire [15:0] apu_output_o,      // APU PCM output
 
-        output wire        new_instruction_o, // Дебаг, сигнал выборки новой операции ядра
-        output wire        state_invalid_o    // Дебаг, сигнал невалидности текущего состояния конечного автомата ядра
+        output wire        new_instruction_o, // Debug output for instruction fetch
+        output wire        state_invalid_o    // Debug flag for an invalid CPU state
     );
 
 
-    // Используемые адреса на шине
+    // Bus address map
     localparam [15:0] OAM_DATA_ADDR        = 16'h2004,
                       OAM_DMA_INIT_ADDR    = 16'h4014,
                       APU_STATUS_ADDR      = 16'h4015,
                       CONTROLLER_1_ADDR    = 16'h4016,
                       CONTROLLER_2_ADDR    = 16'h4017;
 
-    // Размер оперативной памяти процессора
+    // CPU RAM size
     localparam        CPU_RAM_SIZE         = 2 * 1024;
 
 
-    // Сигналы процессорной шины
+    // CPU bus signals
     wire        cpu_rd_w;
     wire        cpu_wr_w;
     wire [15:0] cpu_addr_w;
     wire [ 7:0] cpu_wr_data_w;
     wire [ 7:0] cpu_rd_data_w;
 
-    // Сигналы системной шины
+    // System bus signals
     wire        bus_rd_w;
     wire        bus_wr_w;
     wire [15:0] bus_addr_w;
     wire [ 7:0] bus_wr_data_w;
     reg  [ 7:0] bus_rd_data_r;
 
-    // Сигналы доступа к постоянной памяти на картридже
+    // Cartridge PRG ROM access
     wire        prg_rom_mclk_w;
     wire        prg_rom_rst_w;
     wire        prg_rom_mapper_en_w;
     wire        prg_rom_rd_w;
     wire [14:0] prg_rom_addr_w;
 
-    // Сигналы доступак оперативной памяти а картридже
+    // Cartridge PRG RAM access
     wire        prg_ram_mclk_w;
     wire        prg_ram_en_w;
     wire        prg_ram_wr_w;
@@ -93,7 +93,7 @@ module cpu_RP2A03
     wire [12:0] prg_ram_addr_w;
     wire [ 7:0] prg_ram_wr_data_w;
 
-    // Сигалы доступа к оперативной памяти процессора
+    // CPU RAM access
     wire        cpu_ram_mclk_w;
     wire        cpu_ram_en_w;
     wire        cpu_ram_wr_w;
@@ -102,21 +102,21 @@ module cpu_RP2A03
     wire [ 7:0] cpu_ram_wr_data_w;
     wire [ 7:0] cpu_ram_rd_data_w;
 
-    // Сигналы доступа к грфическому процессору
+    // PPU access
     wire        ppu_en_w;
     wire        ppu_wr_w;
     wire        ppu_rd_w;
     wire [ 2:0] ppu_addr_w;
     wire [ 7:0] ppu_wr_data_w;
 
-    // Сигналы доступа к мапперам
+    // Mapper access
     wire        mapper_clk_w;
     wire        mapper_rst_w;
     wire        mapper_wr_w;
     wire [14:0] mapper_addr_w;
     wire [ 7:0] mapper_wr_data_w;
 
-    // Сигналы управления систеной шиной
+    // System bus control
     reg         cpu_ram_data_sel_r;
     reg         prg_ram_data_sel_r;
     reg         ppu_data_sel_r;
@@ -125,7 +125,7 @@ module cpu_RP2A03
     reg         apu_data_sel_r;
     wire        apu_dma_cntrl_en_w;
 
-    // Сигналы логики приёма данных с "геймпадов"
+    // Controller input signals
     wire [ 7:0] device_1_rd_data_w;
     wire [ 7:0] device_2_rd_data_w;
     wire        device_1_wr_w;
@@ -139,7 +139,7 @@ module cpu_RP2A03
     wire [ 7:0] device_rd_data_w      [1:0];
     wire [ 7:0] device_shifted_w      [1:0];
 
-    // Сигналы аудиопроцессора
+    // APU signals
     wire        apu_wr_w;
     wire        apu_rd_w;
     wire [ 4:0] apu_addr_w;
@@ -148,7 +148,7 @@ module cpu_RP2A03
     wire        apu_frame_irq_w;
     wire        apu_dmc_channel_irq_w;
 
-    // Сигналы контролра прямого доступа к памяти
+    // DMA controller signals
     reg         apu_dma_cycle_r;
     reg         halt_r;
     reg         halt_next_r;
@@ -161,7 +161,7 @@ module cpu_RP2A03
     wire        dma_rd_w;
     wire [ 7:0] dma_wr_data_w;
 
-    // Сигналы DMA для работы со спрайтами графического процессора
+    // Sprite DMA signals
     wire        oam_dma_reg_wr_w;
     wire [ 7:0] oam_dma_reg_wr_data_w;
     reg  [ 7:0] oam_dma_reg_r;
@@ -184,7 +184,7 @@ module cpu_RP2A03
     wire [ 8:0] oam_dma_counter_incr_w;
     wire        oam_dma_alig_reset_w;
 
-    // Сигналы DMA для работы с данными DMC канала аудиопроцессора
+    // APU DMC sample DMA signals
     reg         dmc_dma_dummy_r;
     wire        dmc_dma_dummy_next_w;
     wire [ 7:0] dmc_dma_rd_data_w;
@@ -195,7 +195,7 @@ module cpu_RP2A03
     wire        dmc_dma_complete_w;
 
 
-    // Управление и арбитраж системной шины
+    // System bus control and arbitration
     assign cpu_rd_w              = ~cpu_wr_w;
     assign cpu_rd_data_w         = bus_rd_data_r;
 
@@ -281,7 +281,7 @@ module cpu_RP2A03
         endcase
 
 
-    // Логика приёма данных с устройств ввода
+    // Read controller inputs
     assign device_input_w[0]  = device_1_input_i;
     assign device_input_w[1]  = device_2_input_i;
     assign device_rd_w   [0]  = device_1_rd_w;
@@ -311,7 +311,7 @@ module cpu_RP2A03
     endgenerate
 
 
-    // Ядро центрального процессора
+    // CPU core
     cpu_RP2A03_6502_core
         cpu_core
         (
@@ -336,7 +336,7 @@ module cpu_RP2A03
         );
 
 
-    // Оперативная память процессора
+    // CPU RAM
     single_port_no_change_ram
         #(
             .DATA_WIDTH           (8                    ),
@@ -356,7 +356,7 @@ module cpu_RP2A03
         );
 
 
-    // Аудиопроцессор
+    // Audio processing unit
     cpu_RP2A03_apu
         apu
         (
@@ -381,7 +381,7 @@ module cpu_RP2A03
         );
 
 
-    // Управление остановом ядра при работе DMA
+    // Stall the CPU during DMA
     always @(posedge clk_i)
         if (rst_i) begin
             apu_dma_cycle_r <= 1'b1;
@@ -413,7 +413,7 @@ module cpu_RP2A03
         endcase
 
 
-    // Логика DMA для работы со спрайтами графического процессора
+    // Transfer sprite data to the PPU
     always @(posedge clk_i)
         if (rst_i) begin
             oam_dma_exe_r     <= 1'b0;
@@ -465,7 +465,7 @@ module cpu_RP2A03
         endcase
 
 
-    // Логика DMA для работы с DMC каналом аудиопроцессора
+    // Fetch DMC samples for the APU
     always @(posedge clk_i)
         dmc_dma_dummy_r <= dmc_dma_dummy_next_w;
 
@@ -480,7 +480,7 @@ module cpu_RP2A03
     assign dmc_dma_dummy_next_w = dmc_dma_op_w;
 
 
-    // Выходы
+    // Outputs
     assign prg_rom_mclk_o    = prg_rom_mclk_w;
     assign prg_rom_rst_o     = prg_rom_rst_w;
     assign prg_rom_rd_o      = prg_rom_rd_w;

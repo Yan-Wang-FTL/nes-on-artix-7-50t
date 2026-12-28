@@ -8,41 +8,41 @@
 
 module cpu_RP2A03_apu_pulse_channel
     #(
-        parameter SWEEP_COMPLEMENT = "ones'"      /* "ones'" или "two's" - кодировка отрицательного значения
-                                                   * для логики подстройки частоты, обратный или дополнительный код
-                                                   * соответственно */
+        parameter SWEEP_COMPLEMENT = "ones'"      /* Select how the sweep unit negates
+                                                   * the period adjustment using ones' complement
+                                                   * or two's complement. */
     )
     (
-        input  wire       clk_i,                  // Сигнал тактирования
-        input  wire       rst_i,                  // Сигнал сброса
+        input  wire       clk_i,                  // Clock
+        input  wire       rst_i,                  // Reset
 
-        input  wire       channel_regs_wr_i,      // Сигнал записи данных в регистры канала
-        input  wire [1:0] channel_regs_addr_i,    // Адрес регистра для записи
-        input  wire [7:0] channel_regs_wr_data_i, // Записываемые данные в регистры канала
+        input  wire       channel_regs_wr_i,      // Channel register write enable
+        input  wire [1:0] channel_regs_addr_i,    // Write register address
+        input  wire [7:0] channel_regs_wr_data_i, // Channel register write data
 
-        input  wire       half_frame_i,           // Сигнал синхронизации - флаг половины фрейма
-        input  wire       quarter_frame_i,        // Сигнал синхронизации - флаг четверти фрейма
+        input  wire       half_frame_i,           // Half-frame tick
+        input  wire       quarter_frame_i,        // Quarter-frame tick
 
-        input  wire       channel_enabled_i,      // Сигнал - "канал включен"
-        output wire       channel_is_active_o,    // Сигнал - "канал активен"
-        output wire [3:0] channel_output_o        // Выход канала
+        input  wire       channel_enabled_i,      // Channel enabled
+        output wire       channel_is_active_o,    // Channel active
+        output wire [3:0] channel_output_o        // Channel output
     );
 
 
-    // Адреса регистров канала
+    // Channel register addresses
     localparam [1:0] CONTROL_REG_ADDR            = 2'h0,
                      SWEEP_SETUP_REG_ADDR        = 2'h1,
                      TIMERL_REG_ADDR             = 2'h2,
                      LEN_CNTR_LD_TIMERH_REG_ADDR = 2'h3;
 
 
-    // Регистры канала
+    // Channel registers
     wire        control_reg_wr_w;
     wire        sweep_setup_reg_wr_w;
     wire        timerl_reg_wr_w;
     wire        len_cntr_ld_timerh_reg_wr_w;
 
-    // Сигналы управления каналом и генерации выхода
+    // Channel control and output signals
     reg  [ 2:0] sequencer_r;
     wire [ 2:0] sequencer_next_w;
     reg  [11:0] timer_r;
@@ -74,14 +74,14 @@ module cpu_RP2A03_apu_pulse_channel
     wire [ 3:0] envelope_level_w;
 
 
-    // Декодирование доступа к регистрам
+    // Decode register accesses
     assign control_reg_wr_w            = channel_regs_wr_i && (channel_regs_addr_i == CONTROL_REG_ADDR);
     assign sweep_setup_reg_wr_w        = channel_regs_wr_i && (channel_regs_addr_i == SWEEP_SETUP_REG_ADDR);
     assign timerl_reg_wr_w             = channel_regs_wr_i && (channel_regs_addr_i == TIMERL_REG_ADDR);
     assign len_cntr_ld_timerh_reg_wr_w = channel_regs_wr_i && (channel_regs_addr_i == LEN_CNTR_LD_TIMERH_REG_ADDR);
 
 
-    // Генерация выходного значения
+    // Generate the output
     always @(posedge clk_i)
         if (rst_i) begin
             timer_value_r   <= 11'h0;
@@ -144,7 +144,7 @@ module cpu_RP2A03_apu_pulse_channel
         endcase
 
 
-    // Контроллер подстройки частоты
+    // Sweep unit
     cpu_RP2A03_apu_sweep_unit
         #(
             .SWEEP_COMPLEMENT(SWEEP_COMPLEMENT)
@@ -166,7 +166,7 @@ module cpu_RP2A03_apu_pulse_channel
         );
 
 
-    // Контроллер счётчика длины ноты
+    // Length counter
     cpu_RP2A03_apu_length_counter
         length_counter
         (
@@ -184,7 +184,7 @@ module cpu_RP2A03_apu_pulse_channel
         );
 
 
-    // Контроллер "огибающей"
+    // Envelope generator
     cpu_RP2A03_apu_envelope
         envelope
         (
@@ -202,7 +202,7 @@ module cpu_RP2A03_apu_pulse_channel
         );
 
 
-    //Выходы
+    //Outputs
     assign channel_is_active_o = length_is_nzero_w;
     assign channel_output_o    = output_r;
 

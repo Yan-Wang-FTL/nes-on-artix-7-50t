@@ -8,9 +8,9 @@
 
 module reset_synchronizer
     (
-        input  wire clk_i,        // Сигнал татирования
-        input  wire rstn_async_i, // Входной асинхронный сброс
-        output wire rst_sync_o    // Выходной синхронный сброс
+        input  wire clk_i,        // Clock
+        input  wire rstn_async_i, // Asynchronous reset input
+        output wire rst_sync_o    // Synchronized reset output
     );
 
 

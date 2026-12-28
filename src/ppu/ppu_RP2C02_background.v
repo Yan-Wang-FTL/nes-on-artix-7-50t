@@ -8,42 +8,42 @@
 
 module ppu_RP2C02_background
     (
-        input  wire        clk_i,                       // Сигнал тактирования
-        input  wire        rst_i,                       // Сигнал сброса
+        input  wire        clk_i,                       // Clock
+        input  wire        rst_i,                       // Reset
 
-        input  wire [ 8:0] x_pos_i,                     // Горизонтальная координата рендеринга
-        input  wire [ 8:0] y_pos_i,                     // Вертикальная координата рендеринга
-        input  wire        end_of_line_i,               // Флаг завершения строки рендеринга
+        input  wire [ 8:0] x_pos_i,                     // Horizontal rendering position
+        input  wire [ 8:0] y_pos_i,                     // Vertical rendering position
+        input  wire        end_of_line_i,               // End of scanline
 
-        input  wire [ 7:0] pattern_table_data_i,        // Данные из видеопамяти на картридже (тайлы)
-        output wire [13:0] bg_pattern_table_addr_o,     // Адрес для видеопамяти на картридже
-        output wire        bg_get_pattern_table_data_o, // Сигнал считывания данных из видеопамяти на картридже
-        output wire        bg_is_pattern_fetching_o,    // Сигнал для арбитража доступа к видеопамяти на картридже
+        input  wire [ 7:0] pattern_table_data_i,        // Tile pattern data from CHR memory
+        output wire [13:0] bg_pattern_table_addr_o,     // CHR address
+        output wire        bg_get_pattern_table_data_o, // CHR read enable
+        output wire        bg_is_pattern_fetching_o,    // CHR access arbitration
 
-        input  wire [ 7:0] nametable_data_i,            // Данные из оперативной видеопамяти
-        output wire [13:0] bg_nametable_addr_o,         // Адрес для оперативной видеопамяти
-        output wire        bg_get_nametable_data_o,     // Сигнал считывания данных из оперативной видеопамяти
+        input  wire [ 7:0] nametable_data_i,            // Nametable RAM data
+        output wire [13:0] bg_nametable_addr_o,         // Nametable RAM address
+        output wire        bg_get_nametable_data_o,     // Nametable RAM read enable
 
-        input  wire        ppu_render_enabled_i,        // Общий рендеринг включен
-        input  wire        ppu_rendering_lines_i,       // Координаты рендеринга внутри видимой области
-        input  wire        ppu_is_rendering_i,          // Рендеринг в процессе (ppu_render_enabled_i && ppu_rendering_lines_i)
+        input  wire        ppu_render_enabled_i,        // Rendering enabled
+        input  wire        ppu_rendering_lines_i,       // Coordinates inside the visible area
+        input  wire        ppu_is_rendering_i,          // Rendering active (ppu_render_enabled_i && ppu_rendering_lines_i)
 
-        input  wire        bg_render_enabled_i,         // Рендеринг заднего фона включен
-        input  wire [ 3:0] bg_x_pos_drawing_start_i,    // Горизонтальная координата начала рендеринга заднего фона
-        input  wire        bg_pattern_table_select_i,   // Выбор банка видеопамяти на картридже с тайлами для рендеринга
+        input  wire        bg_render_enabled_i,         // Background rendering enabled
+        input  wire [ 3:0] bg_x_pos_drawing_start_i,    // First visible background column
+        input  wire        bg_pattern_table_select_i,   // Pattern table selection
 
-        input  wire [ 2:0] fine_x_scroll_i,             // Сигнал-указатель на текущий отрисовываемый пиксель в памяти тайлов
-        input  wire [ 2:0] fine_y_scroll_i,             // Сигнал-указатель на текущий отрисовываемый пиксель в памяти тайлов
-        input  wire [ 4:0] coarse_x_scroll_i,           // Сигнал-указатель на текущую отрисовываемую ячейку в ОЗУ видео
-        input  wire [ 4:0] coarse_y_scroll_i,           // Сигнал-указатель на текущую отрисовываемую ячейку в ОЗУ видео
-        input  wire        hrz_nametable_i,             // Сигнал выбора активной области оперативной видеопамяти
-        input  wire        vrt_nametable_i,             // Сигнал выбора активной области оперативной видеопамяти
+        input  wire [ 2:0] fine_x_scroll_i,             // Pixel position within the current tile
+        input  wire [ 2:0] fine_y_scroll_i,             // Pixel position within the current tile
+        input  wire [ 4:0] coarse_x_scroll_i,           // Current nametable entry
+        input  wire [ 4:0] coarse_y_scroll_i,           // Current nametable entry
+        input  wire        hrz_nametable_i,             // Active nametable selection
+        input  wire        vrt_nametable_i,             // Active nametable selection
 
-        output wire [ 3:0] bg_pixel_index_o             // Выходной пиксель логики рендера заднего фона
+        output wire [ 3:0] bg_pixel_index_o             // Background pixel
     );
 
 
-    // Состояния конченого автомата
+    // State machine encodings
     localparam [3:0] IDLE                             = 0,
                      FETCH_TILE_INDEX_SET_ADDR        = 1,
                      FETCH_TILE_INDEX_GET_DATA        = 2,
@@ -56,7 +56,7 @@ module ppu_RP2C02_background
                      UNUSED_NT                        = 9;
 
 
-    // Конечный автомат
+    // State machine
     reg  [ 3:0] state_r;
     reg  [ 3:0] state_next_r;
 
@@ -69,7 +69,7 @@ module ppu_RP2C02_background
     wire        get_pattern_low_data_sn_w;
     wire        get_pattern_high_data_sn_w;
 
-    // Доступ к данным и памяти
+    // Data and memory access
     reg  [ 7:0] index_data_r;
     wire [ 7:0] index_data_next_w;
     reg  [ 1:0] attributes_data_r;
@@ -95,7 +95,7 @@ module ppu_RP2C02_background
     wire        bg_get_pattern_table_data_w;
     wire        bg_get_nametable_data_w;
 
-    // Рендер
+    // Rendering
     wire        shifters_reloading_w;
     wire        shifters_updating_w;
 
@@ -129,7 +129,7 @@ module ppu_RP2C02_background
     wire        fg_tile_fetch_pos_w;
     wire        unused_nt_fetch_pos_w;
 
-    // Выходной пиксель
+    // Output pixel
     reg  [ 1:0] pattern_index_r;
     reg  [ 1:0] palette_index_r;
     wire [ 3:0] bg_pixel_index_w;
@@ -146,7 +146,7 @@ module ppu_RP2C02_background
     assign bg_is_pattern_fetching_w   = ppu_is_rendering_i && bg_pattern_fetching_dots_w;
 
 
-    // Логика конечного автомата
+    // State machine logic
     always @(posedge clk_i)
         if   (rst_i) state_r <= IDLE;
         else         state_r <= state_next_r;
@@ -200,7 +200,7 @@ module ppu_RP2C02_background
     assign get_pattern_high_data_sn_w = (state_next_r == FETCH_TILE_PATTERN_HIGH_GET_DATA);
 
 
-    // Логика считывания данных из оперативной видеопамяти и памяти тайлов
+    // Fetch nametable entries and tile patterns
     always @(posedge clk_i)
         begin
             bg_nametable_addr_r     <= bg_nametable_addr_next_r;
@@ -262,7 +262,7 @@ module ppu_RP2C02_background
         endcase
 
 
-    // Рендер заднего фона
+    // Render the background
     always @(posedge clk_i)
         begin
             pattern_low_shifter_r  <= pattern_low_shifter_next_r;
@@ -318,7 +318,7 @@ module ppu_RP2C02_background
         end
 
 
-    // Выходы
+    // Outputs
     assign bg_pattern_table_addr_o     = bg_pattern_table_addr_r;
     assign bg_get_pattern_table_data_o = bg_get_pattern_table_data_w;
     assign bg_is_pattern_fetching_o    = bg_is_pattern_fetching_w;

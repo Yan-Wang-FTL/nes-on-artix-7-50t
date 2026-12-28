@@ -11,39 +11,39 @@
 
 module async_fifo
     #(
-        parameter DATA_WIDTH = 8,                // Ширина данных
-        parameter FIFO_DEPTH = 16                // Глубина буфера, должна быть степень 2 и >= 4
+        parameter DATA_WIDTH = 8,                // Data width in bits
+        parameter FIFO_DEPTH = 16                // FIFO depth must be a power of two and at least four
     )
     (
-        input  wire                  wd_clk_i,   // Сигнал тактирования домена записи в FIFO
-        input  wire                  wd_rst_i,   // Сигнал сброса домена записи в FIFO
-        input  wire                  wd_write_i, // Сигнал записи данных в FIFO
-        input  wire [DATA_WIDTH-1:0] wd_data_i,  // Записываемые данные в FIFO
-        output wire                  wd_full_o,  // Сигнал заполнености буфера FIFO
+        input  wire                  wd_clk_i,   // FIFO write clock
+        input  wire                  wd_rst_i,   // Write domain reset
+        input  wire                  wd_write_i, // FIFO write request
+        input  wire [DATA_WIDTH-1:0] wd_data_i,  // FIFO write data
+        output wire                  wd_full_o,  // FIFO full
 
-        input  wire                  rd_clk_i,   // Сигнал тактирования домена чтения в FIFO
-        input  wire                  rd_rst_i,   // Сигнал сброса домена чтения в FIFO
-        input  wire                  rd_read_i,  // Сигнал чтения данных из FIFO
-        output wire [DATA_WIDTH-1:0] rd_data_o,  // Читаемые данные из FIFO
-        output wire                  rd_empty_o  // Сигнал опустошенности FIFO
+        input  wire                  rd_clk_i,   // FIFO read clock
+        input  wire                  rd_rst_i,   // Read domain reset
+        input  wire                  rd_read_i,  // FIFO read request
+        output wire [DATA_WIDTH-1:0] rd_data_o,  // FIFO read data
+        output wire                  rd_empty_o  // FIFO empty
     );
 
 
     `include "function_clogb2.vh"
 
 
-    // Ширина адресной линии
+    // Address width
     localparam ADDRESS_WIDTH = __clogb2__(FIFO_DEPTH);
     localparam AW            = ADDRESS_WIDTH;
 
 
-    // Сигналы состояния FIFO
+    // FIFO status
     reg           wd_full_r;
     wire          wd_full_next_w;
     reg           rd_empty_r;
     wire          rd_empty_next_w;
 
-    // Сигналы домена записи
+    // Write domain signals
     (* DONT_TOUCH = "TRUE" *)
     reg  [  AW:0] wd_wgray_r;
     wire [  AW:0] wd_wgray_next_w;
@@ -54,7 +54,7 @@ module async_fifo
     (* ASYNC_REG = "TRUE" *)
     reg  [  AW:0] wd_rgray_r [1:0];
 
-    // Сигналы домена чтения
+    // Read domain signals
     (* DONT_TOUCH = "TRUE" *)
     reg  [  AW:0] rd_rgray_r;
     wire [  AW:0] rd_rgray_next_w;
@@ -66,29 +66,29 @@ module async_fifo
     reg  [  AW:0] rd_wgray_r [1:0];
 
 
-    /* Чтобы определить, есть ли место для новых данных в буфере,
-     * используем текущий указатель на адрес для чтения в коде Грея,
-     * переданный в тактовый домен с логикой записи в фифо.
-     * Буфер заполнен в том случае, если ((wd_ptr_r - rd_ptr_r) = (1 << AW)),
-     * т.е. адреса на чтение и запись отличаются на старший бит,
-     * который служит флагом прохождения указателем очередного полного круга.
-     * Тогда, исходя из выражения (grey = value ^ (value >> 1)) для вычисления
-     * кода Грея, указатели адресов в коде Грея будут отличаться на два
-     * старших бита, т.е. эти биты будут инвертированы */
+    /* To check for space in the FIFO, compare the next write pointer
+     * with the Gray-coded read pointer synchronized into
+     * the write clock domain.
+     * The FIFO is full when the write pointer leads by 2**AW entries.
+     * In binary the two pointers then differ only in the high bit,
+     * which toggles each time the pointer wraps around the buffer.
+     * Gray encoding computes g = b ^ (b >> 1).
+     * Flipping the binary wrap bit inverts both high bits of g
+     * and leaves all lower Gray bits unchanged. */
     assign wd_full_next_w = (wd_wgray_next_w == {~wd_rgray_r[1][AW:AW-1], wd_rgray_r[1][AW-2:0]});
 
-    /* Если есть новые данные, и в памяти фифо есть для них место, то
-     * записываем их в модуль memory, инкрементируя указатель адреса
-     * и преобразуя его в код Грея */
+    /* When a write is requested and the FIFO has space,
+     * store the data, advance the binary pointer
+     * and encode the new pointer in Gray code. */
     assign wd_mem_wren_w   = wd_write_i && ~wd_full_r;
     assign wd_ptr_next_w   = wd_ptr_r + wd_mem_wren_w;
     assign wd_wgray_next_w = {wd_ptr_next_w[AW], wd_ptr_next_w[AW-1:0] ^ wd_ptr_next_w[AW:1]};
 
-    /* Получаем указатель в коде Грея на адрес для чтения из его тактового домена.
-     * Обновляем указатели на адрес для записи в бинарном представлении и коде Грея,
-     * использующиеся соответственно для непосредственной записи в буфер и для передачи
-     * информации о текущей ячейке для записи в тактовый домен с логикой чтения из фифо,
-     * а также — флаг переполненности буфера. */
+    /* Synchronize the Gray-coded read pointer into the write domain.
+     * Update both representations of the write pointer.
+     * The binary pointer addresses the local memory.
+     * The Gray pointer communicates write progress to the read domain.
+     * Register the full flag for the next cycle. */
     always @(posedge wd_clk_i)
         if (wd_rst_i) begin
             wd_rgray_r[1] <= {(AW+1){1'b0}};
@@ -105,27 +105,27 @@ module async_fifo
         end
 
 
-    /* Чтобы определить, есть ли данные, доступные для чтения,
-     * используем текущий указатель на адрес для записи в коде Грея,
-     * переданный в тактовый домен с логикой чтения в фифо.
-     * Буфер пуст в случае, когда указатели на запись и чтение указывают
-     * на одну и ту же ячейку памяти (wd_ptr_r = rd_ptr_r), соответственно
-     * значения указателей в коде Грея также будут равны */
+    /* To check whether data is available, compare the next read pointer
+     * with the Gray-coded write pointer synchronized into
+     * the read clock domain.
+     * The FIFO is empty when both pointers match,
+     * including the wrap bit. Equal binary pointers
+     * also have identical Gray encodings. */
     assign rd_empty_next_w = (rd_rgray_next_w == rd_wgray_r[1]);
 
-    /* Если есть запрос на чтение и, данные — в памяти фифо, то
-     * читаем их из модуля memory, инкрементируя указатель адреса
-     * и преобразуя его в код Грея */
+    /* When a read is requested and the FIFO contains data,
+     * read the entry, advance the binary pointer
+     * and encode the new pointer in Gray code. */
     assign rd_mem_rden_w   = rd_read_i && ~rd_empty_r;
     assign rd_ptr_next_w   = rd_ptr_r + rd_mem_rden_w;
     assign rd_rgray_next_w = {rd_ptr_next_w[AW], rd_ptr_next_w[AW-1:0] ^ rd_ptr_next_w[AW:1]};
 
-    /* Получаем указатель в коде Грея на адрес для записи из его тактового домена.
-     * Обновляем указатели на адрес для чтения в бинарном представлении и коде Грея,
-     * использующиеся соответственно для непосредственного чтения из буфера и для передачи
-     * информации о текущей ячейке для чтения в тактовый домен с логикой записи в фифо,
-     * а также — флаг опустошённости буфера. После сброса буфер естественным образом пуст,
-     * поэтому флаг находится в состоянии — "1" */
+    /* Synchronize the Gray-coded write pointer into the read domain.
+     * Update both representations of the read pointer.
+     * The binary pointer selects the local memory entry.
+     * The Gray pointer communicates read progress to the write domain.
+     * Update the empty flag. Reset leaves the FIFO empty,
+     * so the flag starts high. */
     always @(posedge rd_clk_i)
         if (rd_rst_i) begin
             rd_wgray_r[1] <= {(AW+1){1'b0}};
@@ -142,13 +142,13 @@ module async_fifo
         end
 
 
-    /* Для обращения к нужной ячейке памяти фифо используем указатель
-     * без старшего бита — флага для определения состояний full и empty */
+    /* Use the low pointer bits to address the FIFO memory.
+     * The high bit tracks wraparound for full and empty detection. */
     assign wd_act_ptr_w = wd_ptr_r[AW-1:0];
     assign rd_act_ptr_w = rd_ptr_r[AW-1:0];
 
 
-    // Двухпортовая память
+    // Dual-port memory
     simple_dual_port_2_clock_ram
         #(
             .DATA_WIDTH(DATA_WIDTH   ),
@@ -171,7 +171,7 @@ module async_fifo
         );
 
 
-    // Присваиваем значения выходным сигналам состояния фифо
+    // Drive FIFO status outputs
     assign rd_empty_o = rd_empty_r;
     assign wd_full_o  = wd_full_r;
 

@@ -16,10 +16,10 @@ You need a Nexys A7-50T, a USB data cable for programming and UART, a VGA displa
 
 The bootloader reads raw sectors. Copying a file into a FAT filesystem will leave the iNES header in the wrong place.
 
-From the repository root, use Python 3 to create a 1 MiB image with the test ROM at byte zero.
+From the repository root, use Python 3 to create a 2 MiB image with the test ROM at byte zero.
 
 ```sh
-python -c "from pathlib import Path; p = Path('nestest/nestest.nes'); p.with_suffix('.img').write_bytes(p.read_bytes().ljust(1 << 20, bytes(1)))"
+python -c "from pathlib import Path; p = Path('nestest/nestest.nes'); p.with_suffix('.img').write_bytes(p.read_bytes().ljust(1 << 21, bytes(1)))"
 ```
 
 **Back up the card and verify the target device. Flashing the image overwrites the card's partition information.** Write `nestest/nestest.img` to the whole card with a raw image writer such as balenaEtcher. Decline any prompt to format the card afterward. Eject the card and insert it into the board.
@@ -78,16 +78,20 @@ The [bridge](python/gamepad.py) sends one binary byte at **115200 baud, 8N1** on
 
 ## Select a game
 
-Each slot starts at a multiple of **1 MiB** (2,048 sectors of 512 bytes). Place the complete iNES file, including its 16-byte header, at the start of its slot. Use uncompressed, trainer-free images you have permission to use. The slot spacing is independent of the cartridge's supported memory sizes.
+Each slot starts at a multiple of **2 MiB** (4,096 sectors of 512 bytes). Place the complete iNES file, including its 16-byte header, at the start of its slot. Use uncompressed, trainer-free images you have permission to use. The slot spacing is independent of the cartridge's supported memory sizes.
+
+**Migration from 1 MiB slots:** Rebuild multi-game images from the original ROMs before flashing. Slot 0 stays at byte zero. The new loader reads old slot 2 when you select slot 1 on an old card.
+
+Leave the final 64 KiB of each slot blank for future save data. The loader does not read or write saves yet. A 1 MiB PRG ROM plus its 16-byte header now fits within a single slot.
 
 The [boot controller](src/cartridge/nes_boot_controller.v) reverses the eight switch bits. **SW15 is the least significant bit** and SW8 is the most significant. Leave unlisted slot switches off.
 
 | Slot | Byte offset | Switches on among SW8–SW15 |
 | --- | ---: | --- |
 | 0 | 0 | None |
-| 1 | 1,048,576 | SW15 |
-| 2 | 2,097,152 | SW14 |
-| 3 | 3,145,728 | SW15 and SW14 |
+| 1 | 2,097,152 | SW15 |
+| 2 | 4,194,304 | SW14 |
+| 3 | 6,291,456 | SW15 and SW14 |
 
 To add a second game, save this Python script as `make_image.py` in the repository root. It creates a local image and leaves the card untouched.
 
@@ -95,12 +99,13 @@ To add a second game, save this Python script as `make_image.py` in the reposito
 from pathlib import Path
 import sys
 
-slot = 1 << 20
+slot = 1 << 21
+reserved = 64 * 1024
 roms = [Path("nestest/nestest.nes"), Path(sys.argv[1])]
 images = []
 for path in roms:
     data = path.read_bytes()
-    if not 16 <= len(data) <= slot or data[:4] != b"NES\x1a":
+    if not 16 <= len(data) <= slot - reserved or data[:4] != b"NES\x1a":
         raise SystemExit(f"Invalid iNES header or slot size in {path}")
     if data[6] & 4:
         raise SystemExit(f"Trainer present in {path}")

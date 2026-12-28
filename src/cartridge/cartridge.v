@@ -20,6 +20,7 @@ module cartridge
         input  wire [14:0] prg_rom_addr_i,      // PRG ROM address
         output wire [ 7:0] prg_rom_rd_data_o,   // PRG ROM read data
 
+        output wire        prg_ram_ext_o,       // Enable CPU RAM decode at $5000-$5FFF
         input  wire        prg_ram_mclk_i,      // PRG RAM clock
         input  wire        prg_ram_wr_i,        // PRG RAM write enable
         input  wire        prg_ram_rd_i,        // PRG RAM read enable
@@ -85,7 +86,8 @@ module cartridge
                      MAPPER_UxROM = 8'd2,
                      MAPPER_CNROM = 8'd3,
                      MAPPER_MMC3  = 8'd4,
-                     MAPPER_AxROM = 8'd7;
+                     MAPPER_AxROM = 8'd7,
+                     MAPPER_199   = 8'd199;
 
 
     // On-chip cartridge memory sizes in bytes
@@ -207,6 +209,8 @@ module cartridge
      * Each PRG bank spans 16 KiB ($0000-$3FFF). Each CHR bank spans 8 KiB ($0000-$1FFF).
      * The largest supported configuration provides
      * 512 KiB of PRG ROM and 256 KiB of CHR ROM. */
+    assign prg_ram_ext_o        = (mapper_number_w == MAPPER_199);
+
     assign prg_rom_is_512k_w    = (prg_banks_num_w == 8'd32);
 
     assign last_prg_bank_addr_w =  prg_banks_num_w - 1'b1;
@@ -391,6 +395,20 @@ module cartridge
                 mapper_nametable_layout_r = axrom_nametable_layout_w;
                 mapper_prg_ram_en_r       = 1'b1;
                 mapper_prg_ram_wr_en_r    = 1'b1;
+                mapper_irq_r              = 1'b0;
+            end
+            MAPPER_199: begin
+                // RAM only. ROM, CHR and IRQ support follow separately.
+                // CPU A13 distinguishes $5000-$5FFF from $6000-$7FFF.
+                // Keep the original 8 KiB at offset zero and append 4 KiB.
+                mapper_prg_ram_addr_r     = mapper_addr_i[13] ?
+                                             {2'b00, prg_ram_addr_i} :
+                                             {3'b010, prg_ram_addr_i[11:0]};
+                mapper_prg_ram_en_r       = 1'b1;
+                mapper_prg_ram_wr_en_r    = 1'b1;
+                mapper_prg_rom_addr_r     = 20'h0;
+                mapper_chr_mem_addr_r     = 18'h0;
+                mapper_nametable_layout_r = 3'h0;
                 mapper_irq_r              = 1'b0;
             end
             default: begin

@@ -121,7 +121,7 @@ module cartridge
 
     // MMC3 signals
     wire        mmc3_rst_w;
-    wire [18:0] mmc3_prg_rom_addr_w;
+    wire [19:0] mmc3_prg_rom_addr_w;
     wire [14:0] mmc3_prg_ram_addr_w;
     wire [17:0] mmc3_chr_mem_addr_w;
     wire [ 2:0] mmc3_nametable_layout_w;
@@ -137,14 +137,14 @@ module cartridge
     wire [ 2:0] axrom_nametable_layout_w;
 
     // Combined and multiplexed mapper outputs
-    reg  [18:0] mapper_prg_rom_addr_r;
+    reg  [19:0] mapper_prg_rom_addr_r;
     reg  [14:0] mapper_prg_ram_addr_r;
     reg  [17:0] mapper_chr_mem_addr_r;
     reg  [ 2:0] mapper_nametable_layout_r;
     reg         mapper_prg_ram_en_r;
     reg         mapper_prg_ram_wr_en_r;
     reg         mapper_irq_r;
-    wire [18:0] mapper_prg_rom_addr_masked_w;
+    wire [19:0] mapper_prg_rom_addr_masked_w;
     wire [14:0] mapper_prg_ram_addr_masked_w;
     wire [17:0] mapper_chr_mem_addr_masked_w;
 
@@ -152,7 +152,7 @@ module cartridge
     wire        prg_rom_rd_mclk_w;
     wire        prg_rom_rd_rst_w;
     wire        prg_rom_rd_w;
-    wire [18:0] prg_rom_rd_addr_w;
+    wire [19:0] prg_rom_rd_addr_w;
     wire [ 7:0] prg_rom_rd_data_w;
 
     wire        prg_rom_wr_mclk_w;
@@ -178,7 +178,7 @@ module cartridge
     wire [ 7:0] chr_mem_wr_data_w;
 
     // SD loader interface
-    wire [26:0] boot_data_w;
+    wire [27:0] boot_data_w;
     wire        boot_data_valid_w;
     wire        boot_prg_received_w;
     wire        boot_chr_received_w;
@@ -187,7 +187,7 @@ module cartridge
     wire        nes_booting_w;
 
     // Game and mapper metadata from the iNES header
-    wire [ 5:0] prg_banks_num_w;
+    wire [ 6:0] prg_banks_num_w;
     wire [ 5:0] chr_banks_num_w;
     wire [ 7:0] mapper_number_w;
     wire        hw_nametable_layout_w;
@@ -196,9 +196,9 @@ module cartridge
     wire        chr_mem_is_rom_w;
     wire        chr_mem_is_ram_w;
     wire        prg_rom_is_512k_w;
-    wire [ 5:0] last_prg_bank_addr_w;
+    wire [ 6:0] last_prg_bank_addr_w;
     wire [ 5:0] last_chr_bank_addr_w;
-    wire [18:0] prg_rom_addr_mask_w;
+    wire [19:0] prg_rom_addr_mask_w;
     wire [14:0] prg_ram_addr_mask_w;
     wire [17:0] chr_mem_addr_mask_w;
 
@@ -212,7 +212,7 @@ module cartridge
     assign last_prg_bank_addr_w =  prg_banks_num_w - 1'b1;
     assign last_chr_bank_addr_w = (chr_mem_is_rom_w) ? chr_banks_num_w - 1'b1 : 6'h0;
 
-    assign prg_rom_addr_mask_w  = {last_prg_bank_addr_w[4:0], 14'h3FFF};
+    assign prg_rom_addr_mask_w  = {last_prg_bank_addr_w[5:0], 14'h3FFF};
     assign prg_ram_addr_mask_w  = {14'h3FFF};
     assign chr_mem_addr_mask_w  = {last_chr_bank_addr_w[4:0], 13'h1FFF};
 
@@ -300,6 +300,7 @@ module cartridge
         (
             .clk_i                   (mapper_clk_i            ),
             .rst_i                   (mmc3_rst_w              ),
+            .extended_prg_i          (1'b0                    ), // Standard MMC3 mode
             .mapper_wr_i             (mapper_wr_i             ),
             .mapper_addr_i           (mapper_addr_i           ),
             .mapper_wr_data_i        (mapper_wr_data_i        ),
@@ -339,7 +340,7 @@ module cartridge
     always @(*)
         case (mapper_number_w)
             MAPPER_NROM: begin
-                mapper_prg_rom_addr_r     = nrom_prg_rom_addr_w;
+                mapper_prg_rom_addr_r     = {1'b0, nrom_prg_rom_addr_w};
                 mapper_prg_ram_addr_r     = nrom_prg_ram_addr_w;
                 mapper_chr_mem_addr_r     = nrom_chr_mem_addr_w;
                 mapper_nametable_layout_r = nrom_nametable_layout_w;
@@ -348,7 +349,7 @@ module cartridge
                 mapper_irq_r              = 1'b0;
             end
             MAPPER_MMC1: begin
-                mapper_prg_rom_addr_r     = mmc1_prg_rom_addr_w;
+                mapper_prg_rom_addr_r     = {1'b0, mmc1_prg_rom_addr_w};
                 mapper_prg_ram_addr_r     = mmc1_prg_ram_addr_w;
                 mapper_chr_mem_addr_r     = mmc1_chr_mem_addr_w;
                 mapper_nametable_layout_r = mmc1_nametable_layout_w;
@@ -357,7 +358,7 @@ module cartridge
                 mapper_irq_r              = 1'b0;
             end
             MAPPER_UxROM: begin
-                mapper_prg_rom_addr_r     = uxrom_prg_rom_addr_w;
+                mapper_prg_rom_addr_r     = {1'b0, uxrom_prg_rom_addr_w};
                 mapper_prg_ram_addr_r     = uxrom_prg_ram_addr_w;
                 mapper_chr_mem_addr_r     = uxrom_chr_mem_addr_w;
                 mapper_nametable_layout_r = uxrom_nametable_layout_w;
@@ -366,7 +367,7 @@ module cartridge
                 mapper_irq_r              = 1'b0;
             end
             MAPPER_CNROM: begin
-                mapper_prg_rom_addr_r     = cnrom_prg_rom_addr_w;
+                mapper_prg_rom_addr_r     = {1'b0, cnrom_prg_rom_addr_w};
                 mapper_prg_ram_addr_r     = cnrom_prg_ram_addr_w;
                 mapper_chr_mem_addr_r     = cnrom_chr_mem_addr_w;
                 mapper_nametable_layout_r = cnrom_nametable_layout_w;
@@ -384,7 +385,7 @@ module cartridge
                 mapper_irq_r              = mmc3_irq_w;
             end
             MAPPER_AxROM: begin
-                mapper_prg_rom_addr_r     = axrom_prg_rom_addr_w;
+                mapper_prg_rom_addr_r     = {1'b0, axrom_prg_rom_addr_w};
                 mapper_prg_ram_addr_r     = axrom_prg_ram_addr_w;
                 mapper_chr_mem_addr_r     = axrom_chr_mem_addr_w;
                 mapper_nametable_layout_r = axrom_nametable_layout_w;
@@ -393,7 +394,7 @@ module cartridge
                 mapper_irq_r              = 1'b0;
             end
             default: begin
-                mapper_prg_rom_addr_r     = 19'h0;
+                mapper_prg_rom_addr_r     = 20'h0;
                 mapper_prg_ram_addr_r     = 15'h0;
                 mapper_chr_mem_addr_r     = 18'h0;
                 mapper_nametable_layout_r = 3'h0;

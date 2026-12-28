@@ -10,6 +10,7 @@ module mapper_mmc3
     (
         input  wire        clk_i,                   // Clock
         input  wire        rst_i,                   // Reset
+        input  wire        extended_prg_i,          // Enable 7-bit PRG bank numbers
 
         input  wire        mapper_wr_i,             // Mapper register write enable
         input  wire [14:0] mapper_addr_i,           // Mapper register address
@@ -21,7 +22,7 @@ module mapper_mmc3
 
         input  wire        alt_nametable_layout_i,  // Use the alternate nametable layout
 
-        output wire [18:0] mmc3_prg_rom_addr_o,     // Mapped PRG ROM address
+        output wire [19:0] mmc3_prg_rom_addr_o,     // Mapped PRG ROM address
         output wire [14:0] mmc3_prg_ram_addr_o,     // Mapped PRG RAM address
         output wire [17:0] mmc3_chr_mem_addr_o,     // Mapped CHR address
         output wire [ 2:0] mmc3_nametable_layout_o, // Nametable layout
@@ -58,7 +59,7 @@ module mapper_mmc3
     wire        chr_mem_a12_invert_w;
     wire        chr_mem_a12_w;
 
-    reg  [18:0] mmc3_prg_rom_addr_r;
+    reg  [19:0] mmc3_prg_rom_addr_r;
     wire [14:0] mmc3_prg_ram_addr_w;
     reg  [17:0] mmc3_chr_mem_addr_r;
     reg  [ 2:0] mmc3_nametable_layout_r;
@@ -159,15 +160,21 @@ module mapper_mmc3
             3'b11_1: mmc3_chr_mem_addr_r = {addr_data_reg_r[5][7:0], chr_mem_addr_i[ 9:0]}; // 1C00 - 1FFF
         endcase
 
+    // Standard MMC3 ignores bit 6 of R6 and R7.
+    wire [6:0] prg_bank_6_w = {extended_prg_i & addr_data_reg_r[6][6], addr_data_reg_r[6][5:0]};
+    wire [6:0] prg_bank_7_w = {extended_prg_i & addr_data_reg_r[7][6], addr_data_reg_r[7][5:0]};
+    wire [6:0] prg_bank_second_last_w = extended_prg_i ? 7'h7E : 7'h3E;
+    wire [6:0] prg_bank_last_w        = extended_prg_i ? 7'h7F : 7'h3F;
+
     wire [2:0] mmc3_prg_rom_addr_case_w = {prg_rom_addr_i[14:13], prg_rom_bank_mode_w};
     always @(*)
         casez (mmc3_prg_rom_addr_case_w)
-            3'b00_0: mmc3_prg_rom_addr_r = {addr_data_reg_r[6][5:0], prg_rom_addr_i[12:0]}; // 0000 - 1FFF
-            3'b00_1: mmc3_prg_rom_addr_r = {6'h3E,                   prg_rom_addr_i[12:0]}; // 0000 - 1FFF
-            3'b01_?: mmc3_prg_rom_addr_r = {addr_data_reg_r[7][5:0], prg_rom_addr_i[12:0]}; // 2000 - 3FFF
-            3'b10_0: mmc3_prg_rom_addr_r = {6'h3E,                   prg_rom_addr_i[12:0]}; // 4000 - 5FFF
-            3'b10_1: mmc3_prg_rom_addr_r = {addr_data_reg_r[6][5:0], prg_rom_addr_i[12:0]}; // 4000 - 5FFF
-            3'b11_?: mmc3_prg_rom_addr_r = {6'h3F,                   prg_rom_addr_i[12:0]}; // 6000 - 7FFF
+            3'b00_0: mmc3_prg_rom_addr_r = {prg_bank_6_w,            prg_rom_addr_i[12:0]}; // 0000 - 1FFF
+            3'b00_1: mmc3_prg_rom_addr_r = {prg_bank_second_last_w,  prg_rom_addr_i[12:0]}; // 0000 - 1FFF
+            3'b01_?: mmc3_prg_rom_addr_r = {prg_bank_7_w,            prg_rom_addr_i[12:0]}; // 2000 - 3FFF
+            3'b10_0: mmc3_prg_rom_addr_r = {prg_bank_second_last_w,  prg_rom_addr_i[12:0]}; // 4000 - 5FFF
+            3'b10_1: mmc3_prg_rom_addr_r = {prg_bank_6_w,            prg_rom_addr_i[12:0]}; // 4000 - 5FFF
+            3'b11_?: mmc3_prg_rom_addr_r = {prg_bank_last_w,         prg_rom_addr_i[12:0]}; // 6000 - 7FFF
         endcase
 
 

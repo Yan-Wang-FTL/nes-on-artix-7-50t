@@ -35,7 +35,7 @@ module ddr2_user_interface
         input  wire        prg_rom_rd_mclk_i,  // PRG ROM read clock
         input  wire        prg_rom_rd_rst_i,   // Reset the PRG read clock crossing
         input  wire        prg_rom_rd_i,       // PRG ROM read enable
-        input  wire [18:0] prg_rom_rd_addr_i,  // PRG ROM address
+        input  wire [19:0] prg_rom_rd_addr_i,  // PRG ROM address
         output wire [ 7:0] prg_rom_rd_data_o   // PRG ROM read data
     );
 
@@ -50,12 +50,12 @@ module ddr2_user_interface
      * for CPU reads during gameplay. */
     wire        rdprg_wd_clk_w;
     wire        rdprg_wd_rst_w;
-    wire [18:0] rdprg_wd_data_w;
+    wire [19:0] rdprg_wd_data_w;
     wire        rdprg_wd_valid_w;
     wire        rdprg_rd_clk_w;
     wire        rdprg_rd_rst_w;
     wire        rdprg_rd_ready_w;
-    wire [18:0] rdprg_rd_data_w;
+    wire [19:0] rdprg_rd_data_w;
     wire        rdprg_rd_valid_w;
 
     /* Clock domain crossing
@@ -71,8 +71,8 @@ module ddr2_user_interface
     wire        wrsd_rd_empty_w;
     reg         wrsd_rd_valid_r;
     wire        wrsd_rd_valid_next_w;
-    reg  [18:0] wrsd_rd_address_r;
-    wire [18:0] wrsd_rd_address_next_w;
+    reg  [19:0] wrsd_rd_address_r;
+    wire [19:0] wrsd_rd_address_next_w;
 
     // Requests to the DDR controller
     wire [26:0] ui_wr_address_w;
@@ -111,7 +111,7 @@ module ddr2_user_interface
     // Transfer the CPU read address into the DDR user clock domain
     cross_clock_path
         #(
-            .DATA_WIDTH           (19                      ),
+            .DATA_WIDTH           (20                      ),
             .USE_ACKNOWLEDGEMENT  ("FALSE"                 )
         )
         cross_read_prg
@@ -143,7 +143,7 @@ module ddr2_user_interface
 
     always @(posedge wrsd_rd_clk_w)
         if (wrsd_rd_rst_w) begin
-            wrsd_rd_address_r <= 19'h0;
+            wrsd_rd_address_r <= 20'h0;
             wrsd_rd_valid_r   <= 1'b0;
         end else begin
             wrsd_rd_address_r <= wrsd_rd_address_next_w;
@@ -177,11 +177,11 @@ module ddr2_user_interface
 
 
     // Assemble DDR interface requests
-    assign ui_wr_address_w = {8'h0, wrsd_rd_address_r};
+    assign ui_wr_address_w = {7'h0, wrsd_rd_address_r};
     assign ui_wr_data_w    = wrsd_rd_data_w;
     assign ui_wr_request_w = wrsd_rd_valid_r;
 
-    assign ui_rd_address_w = {8'h0, rdprg_rd_data_w[18:0]};
+    assign ui_rd_address_w = {7'h0, rdprg_rd_data_w};
     assign ui_rd_request_w = rdprg_rd_valid_w;
 
 

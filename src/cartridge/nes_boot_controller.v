@@ -25,13 +25,13 @@ module nes_boot_controller
         output wire        nes_booting_o,         // Loading the game from the SD card
         output wire        nes_boot_complete_o,   // Game loaded and NES ready to run
 
-        output wire [26:0] boot_data_o,           // Game image data from the SD card
+        output wire [27:0] boot_data_o,           // Game image data from the SD card
         output wire        boot_data_valid_o,     // Input data valid
         output wire        boot_prg_received_o,   // PRG program data loaded
         output wire        boot_chr_received_o,   // CHR tile data loaded
         input  wire        boot_receiver_ready_i, // Receiver ready
 
-        output wire [ 5:0] prg_banks_num_o,       // Number of 16 KiB PRG banks
+        output wire [ 6:0] prg_banks_num_o,       // Number of 16 KiB PRG banks
         output wire [ 5:0] chr_banks_num_o,       // Number of 8 KiB CHR banks
         output wire        chr_mem_is_rom_o,      // Cartridge uses CHR ROM
         output wire        chr_mem_is_ram_o,      // Cartridge uses CHR RAM
@@ -66,8 +66,8 @@ module nes_boot_controller
     wire        sd_read_finished_sn_w;
 
     // Read data from the SD card
-    reg  [18:0] rom_data_counter_r;
-    reg  [18:0] rom_data_counter_next_r;
+    reg  [19:0] rom_data_counter_r;
+    reg  [19:0] rom_data_counter_next_r;
     reg  [31:0] block_addr_r;
     reg  [31:0] block_addr_next_r;
     reg         header_received_r;
@@ -97,11 +97,11 @@ module nes_boot_controller
     wire        prg_rom_data_ready_w;
     wire        chr_rom_data_ready_w;
     wire        nes_data_received_w;
-    wire [19:0] rom_data_counter_ex_w;
-    wire [18:0] rom_data_counter_incr_w;
+    wire [20:0] rom_data_counter_ex_w;
+    wire [19:0] rom_data_counter_incr_w;
 
     wire        boot_data_valid_w;
-    wire [26:0] boot_data_w;
+    wire [27:0] boot_data_w;
 
     wire        sd_is_idle_w;
     wire        ready_to_read_data_w;
@@ -119,8 +119,8 @@ module nes_boot_controller
     wire [ 7:0] nes_sign_2_next_w;
     reg  [ 7:0] nes_sign_3_r;
     wire [ 7:0] nes_sign_3_next_w;
-    reg  [19:0] prg_rom_size_r;
-    wire [19:0] prg_rom_size_next_w;
+    reg  [20:0] prg_rom_size_r;
+    wire [20:0] prg_rom_size_next_w;
     reg  [18:0] chr_rom_size_r;
     wire [18:0] chr_rom_size_next_w;
     reg         hw_nametable_layout_r;
@@ -136,7 +136,7 @@ module nes_boot_controller
 
     wire [31:0] nes_sign_received_w;
     wire [ 7:0] mapper_number_w;
-    wire [ 5:0] prg_banks_num_w;
+    wire [ 6:0] prg_banks_num_w;
     wire [ 5:0] chr_banks_num_w;
     wire        chr_mem_is_rom_w;
     wire        chr_mem_is_ram_w;
@@ -240,7 +240,7 @@ module nes_boot_controller
     assign rom_data_counter_ex_w   = {1'b0, rom_data_counter_r}; // Extend to the width of prg_rom_size_r
     assign header_data_edge_w      = (sd_data_counter_w     ==  9'd15);
     assign prg_rom_data_edge_w     = (rom_data_counter_ex_w == (prg_rom_size_r - 1'b1));
-    assign chr_rom_data_edge_w     = (rom_data_counter_r    == (chr_rom_size_r - 1'b1));
+    assign chr_rom_data_edge_w     = (rom_data_counter_r    == ({1'b0, chr_rom_size_r} - 1'b1));
 
     assign header_data_ready_w     =  header_data_edge_w  && sd_data_byte_received_w;
     assign prg_rom_data_ready_w    =  prg_rom_data_edge_w && sd_data_byte_received_w && ~prg_rom_received_r;
@@ -251,7 +251,7 @@ module nes_boot_controller
     assign prg_rom_received_next_w = (prg_rom_data_ready_w ) ? 1'b1  : prg_rom_received_r;
     assign chr_rom_received_next_w = (chr_rom_data_ready_w ) ? 1'b1  : chr_rom_received_r;
     assign read_finished_next_w    = (sd_read_finished_sn_w) ? 1'b1  : read_finished_r;
-    assign rom_data_counter_incr_w = (prg_rom_data_ready_w ) ? 19'h0 : rom_data_counter_r + sd_data_byte_received_w;
+    assign rom_data_counter_incr_w = (prg_rom_data_ready_w ) ? 20'h0 : rom_data_counter_r + sd_data_byte_received_w;
 
     assign nes_data_received_w     = prg_rom_received_r  && chr_rom_received_r;
     assign boot_complete_next_w    = nes_data_received_w && read_finished_r && sd_disable_o;
@@ -279,7 +279,7 @@ module nes_boot_controller
                 // Each slot spans 2048 sectors of 512 bytes (1 MiB). The iNES header starts
                 // at the first byte of the slot. The loader reads raw sectors without a filesystem.
                 block_addr_next_r        = {13'h0, nes_game_index_r, 11'h0};
-                rom_data_counter_next_r  = 19'h0;
+                rom_data_counter_next_r  = 20'h0;
                 start_block_read_next_r  = 1'b1;
                 read_result_is_ok_next_r = 1'b0;
             end
@@ -325,7 +325,7 @@ module nes_boot_controller
     // Parse the iNES header
     always @(posedge clk_i)
         if (rst_i) begin
-            prg_rom_size_r         <= 20'h0;
+            prg_rom_size_r         <= 21'h0;
             chr_rom_size_r         <= 19'h0;
         end else begin
             prg_rom_size_r         <= prg_rom_size_next_w;
@@ -347,7 +347,7 @@ module nes_boot_controller
 
     assign nes_sign_received_w         = {nes_sign_0_r, nes_sign_1_r, nes_sign_2_r, nes_sign_3_r};
     assign mapper_number_w             = {top_mapper_number_r, bot_mapper_number_r};
-    assign prg_banks_num_w             = prg_rom_size_r[19:14];
+    assign prg_banks_num_w             = prg_rom_size_r[20:14];
     assign chr_banks_num_w             = chr_rom_size_r[18:13];
     assign chr_mem_is_rom_w            = |chr_banks_num_w;
     assign chr_mem_is_ram_w            = ~chr_mem_is_rom_w;
@@ -382,7 +382,7 @@ module nes_boot_controller
     assign nes_sign_1_next_w           = (get_nes_sign_1_w          ) ?  sd_data_byte_w              : nes_sign_1_r;
     assign nes_sign_2_next_w           = (get_nes_sign_2_w          ) ?  sd_data_byte_w              : nes_sign_2_r;
     assign nes_sign_3_next_w           = (get_nes_sign_3_w          ) ?  sd_data_byte_w              : nes_sign_3_r;
-    assign prg_rom_size_next_w         = (get_prg_rom_size_w        ) ? {sd_data_byte_w[5:0], 14'h0} : prg_rom_size_r;
+    assign prg_rom_size_next_w         = (get_prg_rom_size_w        ) ? {sd_data_byte_w[6:0], 14'h0} : prg_rom_size_r;
     assign chr_rom_size_next_w         = (get_chr_rom_size_w        ) ? {sd_data_byte_w[5:0], 13'h0} : chr_rom_size_r;
     assign hw_nametable_layout_next_w  = (get_nametable_layout_w    ) ?  sd_data_byte_w[0]           : hw_nametable_layout_r;
     assign alt_nametable_layout_next_w = (get_alt_nametable_layout_w) ?  sd_data_byte_w[3]           : alt_nametable_layout_r;

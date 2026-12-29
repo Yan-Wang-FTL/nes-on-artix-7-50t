@@ -289,7 +289,8 @@ module nes_boot_controller
     wire [7:0] next_seq_w;
     assign save_slot_o = nes_game_index_r;
     assign save_seq_o = next_seq_w;
-    assign save_allowed_o = target_valid_w && !skip_r;
+    wire writable_w;
+    assign save_allowed_o = writable_w && !skip_r;
     assign save_bank_o = target_b_w;
     assign save_plan_o = {restore_valid_w, restore_b_w, target_valid_w,
                           target_b_w, next_seq_w[3:0]};
@@ -458,6 +459,7 @@ module nes_boot_controller
         .restore_valid_o(restore_valid_w), .restore_b_o(restore_b_w),
         .target_valid_o(target_valid_w), .target_b_o(target_b_w),
         .next_seq_o(next_seq_w),
+        .writable_o(writable_w),
         .done_o(reader_done_w), .debug_o(reader_debug_w)
     );
 

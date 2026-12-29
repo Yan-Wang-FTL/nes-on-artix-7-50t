@@ -11,6 +11,7 @@ module sd_save_reader (
     output wire [31:0] block_o,
     output wire start_o,
     output reg done_o,
+    output wire writable_o,
     output wire [7:0] debug_o,
     output wire restore_valid_o, restore_b_o,
     output wire target_valid_o, target_b_o,
@@ -27,9 +28,17 @@ module sd_save_reader (
     reg [63:0] metadata_r;
     reg [31:0] expected_r;
     wire [31:0] a_commit_w, b_commit_w, a_data_w, b_data_w, crc_w;
+    // Missing magic alone cannot establish that a commit sector is unused.
+    reg all_zero_r, all_ff_r;
+    reg [1:0] blank_r, matching_r;
+    reg [9:0] seen_r;
     wire conflict_w;
     wire [31:0] base_w = bank_r ? b_data_w : a_data_w;
     wire scan_ok_w = done_o && (&read_ok_r);
+    // Preserve unknown records, including records for another ROM.
+    // A damaged payload can be replaced only with a verified fallback.
+    assign writable_o = target_valid_o && ((&blank_r) ||
+                        (restore_valid_o && (blank_r[target_b_o] || matching_r[target_b_o])));
     sd_save_layout layout_addr (
         .slot_i(slot_i), .scan_ok_i(scan_ok_w),
         .a_valid_i(verified_r[0]), .b_valid_i(verified_r[1]),
@@ -69,6 +78,11 @@ module sd_save_reader (
             tail_r <= 0;
             done_o <= 0;
             read_ok_r <= 0;
+            blank_r <= 0;
+            matching_r <= 0;
+            all_zero_r <= 0;
+            all_ff_r <= 0;
+            seen_r <= 0;
             has_magic_r <= 0;
             verified_r <= 0;
             magic_r <= 0;
@@ -82,6 +96,9 @@ module sd_save_reader (
             case (state_r)
                 WAIT_ROM: if (rom_loaded_i) state_r <= REQUEST;
                 REQUEST: if (idle_i) begin
+                    all_zero_r <= 1;
+                    all_ff_r <= 1;
+                    seen_r <= 0;
                     magic_r <= 1;
                     match_r <= 1;
                     saw_byte_r <= 0;
@@ -89,7 +106,12 @@ module sd_save_reader (
                 end
                 WAIT_BUSY: if (!idle_i) state_r <= RECEIVE;
                 RECEIVE: begin
-                    if (byte_valid_i) saw_byte_r <= 1;
+                    if (byte_valid_i) begin
+                        saw_byte_r <= 1;
+                        seen_r <= seen_r + 1'b1;
+                        if (byte_i != 0) all_zero_r <= 0;
+                        if (byte_i != 8'hff) all_ff_r <= 0;
+                    end
                     if (byte_valid_i && !payload_r) begin
                         if (index_i < 500 && byte_i != 0) match_r <= 0;
                         if (index_i >= 500 && index_i < 508)
@@ -111,12 +133,14 @@ module sd_save_reader (
                     end
                     // Sample CMD17 status on the first idle cycle.
                     if (idle_i) begin
-                        if (!result_ok_i) begin
+                        if (!result_ok_i || seen_r != 512) begin
                             read_ok_r[bank_r] <= 0;
                             state_r <= ADVANCE;
                         end else if (!payload_r) begin
                             read_ok_r[bank_r] <= 1;
                             has_magic_r[bank_r] <= magic_r;
+                            blank_r[bank_r] <= all_zero_r || all_ff_r;
+                            matching_r[bank_r] <= magic_r && match_r;
                             if (magic_r && match_r) begin
                                 sector_r <= 0;
                                 payload_r <= 1;

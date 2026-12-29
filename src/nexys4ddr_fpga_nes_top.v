@@ -248,7 +248,8 @@ module nexys4ddr_fpga_nes_top
             .prg_rom_rd_data_o  (prg_rom_rd_data_w  ),
 
             .save_button_i      (btnu_i             ),
-            .snapshot_switch_i  (sw_i[5]            ),
+            .save_enable_i      (sw_i[5]            ),
+            .card_present_i     (~sd_ncd_i          ),
             .snapshot_debug_o   (snapshot_debug_w   ),
             .prg_ram_ext_o      (prg_ram_ext_w      ),
             .prg_ram_mclk_i     (prg_ram_mclk_w     ),

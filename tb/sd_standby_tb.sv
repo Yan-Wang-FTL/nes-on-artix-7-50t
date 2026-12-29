@@ -6,6 +6,7 @@ module sd_standby_tb;
     wire [31:0] rom_crc;
     integer received;
     wire [7:0] debug, plan;
+    wire allowed;
     reg skip;
     reg [7:0] switches;
     always #10 clk = ~clk;
@@ -37,7 +38,7 @@ module sd_standby_tb;
         .clk_i(clk), .rst_i(rst), .spi_miso_i(miso), .spi_clk_o(rclk), .spi_ncs_o(rcs),
         .spi_mosi_o(rmosi), .spi_mosi_en_o(rme),
         .spi_ncs_en_o(cs_en), .sd_disable_o(disabled), .sd_clk_full_speed_o(fast),
-        .skip_scan_i(skip), .save_plan_o(plan), .save_debug_o(debug), .nes_game_index_i(switches), .boot_receiver_ready_i(1'b1),
+        .skip_scan_i(skip), .save_allowed_o(allowed), .save_plan_o(plan), .save_debug_o(debug), .nes_game_index_i(switches), .boot_receiver_ready_i(1'b1),
         .rom_crc32_o(rom_crc), .nes_boot_complete_o(done), .boot_data_valid_o(valid)
     );
 
@@ -179,6 +180,7 @@ module sd_standby_tb;
             end
         end
         repeat (256) @(negedge clk);
+        if (allowed !== (!corrupt && (mode==0 || mode==4 || mode==7 || mode==10 || mode==11))) $fatal(1,"Unexpected write permission");
         if (plan !== expected_plan) $fatal(1,"mode=%d plan=%h expected=%h",mode,plan,expected_plan);
         if (expected_plan == 8'hbf && dut.next_seq_w !== 8'hff) $fatal(1,"Bad sequence");
         if (debug !== expected) $fatal(1,"mode=%d debug=%h expected=%h",mode,debug,expected);

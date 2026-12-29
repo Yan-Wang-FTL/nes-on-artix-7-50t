@@ -20,8 +20,9 @@ module cartridge
         input  wire [14:0] prg_rom_addr_i,      // PRG ROM address
         output wire [ 7:0] prg_rom_rd_data_o,   // PRG ROM read data
 
-        input  wire        save_button_i,     // BTNU: run a local save trial
-        input  wire        snapshot_switch_i, // SW5: show next trial sequence
+        input  wire        save_button_i,     // BTNU: request a save
+        input  wire        save_enable_i,     // SW5: arm after boot
+        input  wire        card_present_i,
         output wire [ 7:0] snapshot_debug_o,  // SW6: snapshot diagnostics
         output wire        prg_ram_ext_o,       // Enable CPU RAM decode at $5000-$5FFF
         input  wire        prg_ram_mclk_i,      // PRG RAM clock
@@ -546,21 +547,25 @@ module cartridge
     wire snapshot_rst_w = mapper_rst_i;
     wire ready_w, frozen_w, snapshot_valid_w;
     wire [7:0] snapshot_data_w;
-    wire [7:0] save_slot_w, save_seq_w, trial_status_w, trial_seq_w;
-    wire save_allowed_w, save_bank_w, trial_freeze_w, trial_rd_w;
-    wire [13:0] trial_addr_w;
-    sd_save_trial trial (
+    wire [7:0] save_slot_w, save_seq_w, writer_data_w;
+    wire [31:0] writer_block_w;
+    wire [3:0] writer_error_w;
+    wire writer_launch_w, writer_valid_w, writer_ready_w, writer_done_w, writer_busy_w;
+    wire save_allowed_w, save_bank_w, save_freeze_w, save_rd_w;
+    wire [13:0] save_addr_w;
+    sd_save_controller save_control (
         .clk_i(sd_adjust_clk_i), .rst_i(sd_rst_i), .boot_i(nes_boot_complete_o),
-        .button_i(save_button_i), .allowed_i(save_allowed_w),
+        .button_i(save_button_i), .enable_i(save_enable_i), .present_i(card_present_i),
         .first_b_i(save_bank_w), .first_seq_i(save_seq_w),
-        .slot_i(save_slot_w), .rom_crc_i(rom_crc32_o),
+        .allowed_i(save_allowed_w), .slot_i(save_slot_w), .rom_crc_i(rom_crc32_o),
         .ram_clk_i(prg_ram_mclk_w), .ram_rst_i(snapshot_rst_w),
         .ram_ready_i(ready_w), .frozen_i(frozen_w),
-        .freeze_o(trial_freeze_w), .rd_o(trial_rd_w), .addr_o(trial_addr_w),
-        .q_i(snapshot_data_w), .q_valid_i(snapshot_valid_w),
-        .status_o(trial_status_w), .seq_o(trial_seq_w)
+        .freeze_o(save_freeze_w), .rd_o(save_rd_w), .addr_o(save_addr_w),
+        .q_i(snapshot_data_w), .q_valid_i(snapshot_valid_w), .status_o(snapshot_debug_o),
+        .launch_o(writer_launch_w), .block_o(writer_block_w), .data_o(writer_data_w),
+        .valid_o(writer_valid_w), .ready_i(writer_ready_w), .done_i(writer_done_w),
+        .writer_busy_i(writer_busy_w), .error_i(writer_error_w)
     );
-    assign snapshot_debug_o = snapshot_switch_i ? trial_seq_w : trial_status_w;
 
     prg_ram_sync snapshot_sync (
         .clk_i(prg_ram_mclk_w),
@@ -571,11 +576,11 @@ module cartridge
         .scan_rd_o(scan_rd_w),
         .scan_addr_o(scan_addr_w),
         .scan_data_i(scan_data_w),
-        .freeze_i(trial_freeze_w),
+        .freeze_i(save_freeze_w),
         .ready_o(ready_w),
         .frozen_o(frozen_w),
-        .snapshot_rd_i(trial_rd_w),
-        .snapshot_addr_i(trial_addr_w),
+        .snapshot_rd_i(save_rd_w),
+        .snapshot_addr_i(save_addr_w),
         .snapshot_data_o(snapshot_data_w),
         .snapshot_valid_o(snapshot_valid_w)
     );
@@ -625,9 +630,10 @@ module cartridge
         .reader_clk_i(reader_clk_w), .reader_ncs_i(reader_ncs_w),
         .reader_ncs_en_i(reader_ncs_en_w), .reader_mosi_i(reader_mosi_w),
         .reader_mosi_en_i(reader_mosi_en_w),
-        // Disable physical writes until the save controller is connected.
-        .start_i(1'b0), .block_i(32'd0), .data_i(8'd0), .valid_i(1'b0),
-        .ready_o(), .busy_o(), .done_o(), .error_o(),
+        .start_i(writer_launch_w), .block_i(writer_block_w),
+        .data_i(writer_data_w), .valid_i(writer_valid_w),
+        .ready_o(writer_ready_w), .busy_o(writer_busy_w),
+        .done_o(writer_done_w), .error_o(writer_error_w),
         .spi_clk_o(spi_clk_o), .spi_ncs_o(spi_ncs_o), .spi_ncs_en_o(spi_ncs_en_o),
         .spi_mosi_o(spi_mosi_o), .spi_mosi_en_o(spi_mosi_en_o), .spi_miso_i(spi_miso_i)
     );
@@ -653,9 +659,9 @@ module cartridge
             .nes_booting_o           (nes_booting_w           ),
             .skip_scan_i             (skip_scan_i             ),
             .save_slot_o             (save_slot_w             ),
-            .save_seq_o              (save_seq_w              ),
+            .save_seq_o              (save_seq_w),
             .save_allowed_o          (save_allowed_w          ),
-            .save_bank_o             (save_bank_w             ),
+            .save_bank_o             (save_bank_w),
             .save_plan_o             (save_plan_o             ),
             .save_debug_o            (save_debug_o            ),
             .rom_crc32_o             (rom_crc32_o             ),

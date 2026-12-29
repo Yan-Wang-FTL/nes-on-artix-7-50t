@@ -41,6 +41,7 @@
 #    "/src/cartridge/sd_card_controller.v"
 #    "/src/cartridge/sd_block_writer.v"
 #    "/src/cartridge/sd_spi_bus.v"
+#    "/src/cartridge/sd_snapshot_stream.v"
 #    "/src/cartridge/sdspi_controller.v"
 #    "/src/cartridge/spi_phy.v"
 #    "/src/cpu/cpu_RP2A03.v"
@@ -108,6 +109,7 @@ proc checkRequiredFiles {origin_dir} {
  "[file normalize "$origin_dir/src/cartridge/sd_card_controller.v"]"\
  "[file normalize "$origin_dir/src/cartridge/sd_block_writer.v"]"\
  "[file normalize "$origin_dir/src/cartridge/sd_spi_bus.v"]"\
+ "[file normalize "$origin_dir/src/cartridge/sd_snapshot_stream.v"]"\
  "[file normalize "$origin_dir/src/cartridge/sdspi_controller.v"]"\
  "[file normalize "$origin_dir/src/cartridge/spi_phy.v"]"\
  "[file normalize "$origin_dir/src/cpu/cpu_RP2A03.v"]"\
@@ -301,6 +303,7 @@ set files [list \
  [file normalize "${origin_dir}/src/cartridge/sd_card_controller.v"]\
  [file normalize "${origin_dir}/src/cartridge/sd_block_writer.v"]\
  [file normalize "${origin_dir}/src/cartridge/sd_spi_bus.v"]\
+ [file normalize "${origin_dir}/src/cartridge/sd_snapshot_stream.v"]\
  [file normalize "${origin_dir}/src/cartridge/sdspi_controller.v"]\
  [file normalize "${origin_dir}/src/cartridge/spi_phy.v"]\
  [file normalize "${origin_dir}/src/cpu/cpu_RP2A03.v"]\

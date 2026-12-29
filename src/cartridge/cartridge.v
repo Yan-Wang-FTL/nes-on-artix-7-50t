@@ -536,7 +536,9 @@ module cartridge
 
     // Match the effective Port A write, including read priority.
     wire main_write_w = prg_ram_wr_w && !prg_ram_rd_w;
-    wire snapshot_rst_w = mapper_rst_i || !mapper_199_w;
+    // Mirror physical PRG RAM offsets 0x0000..0x2fff for every mapper.
+    // Mapper-specific access permissions still apply through main_write_w.
+    wire snapshot_rst_w = mapper_rst_i;
     wire ready_w, frozen_w, snapshot_valid_w;
     wire [7:0] snapshot_data_w;
     (* ASYNC_REG = "TRUE" *) reg [1:0] freeze_sync_r;

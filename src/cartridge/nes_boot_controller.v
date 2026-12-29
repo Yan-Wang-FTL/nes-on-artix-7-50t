@@ -23,6 +23,8 @@ module nes_boot_controller
 
         input  wire [ 7:0] nes_game_index_i,      // Game slot on the SD card
         output wire        nes_booting_o,         // Loading the game from the SD card
+        input  wire        skip_scan_i,          // Diagnostic bypass sampled before the first ROM read
+        output wire [7:0]  save_debug_o,         // Read-only save header diagnostics
         output wire [31:0] rom_crc32_o,          // Valid after successful boot
         output wire        nes_boot_complete_o,   // Game loaded and NES ready to run
 
@@ -83,8 +85,8 @@ module nes_boot_controller
     wire        read_finished_next_w;
     reg         read_result_is_ok_r;
     reg         read_result_is_ok_next_r;
-    reg         boot_complete_r;
-    wire        boot_complete_next_w;
+    reg         rom_loaded_r;
+    wire        rom_loaded_next_w;
     reg         get_game_index_r;
     reg  [ 7:0] nes_game_index_r;
     wire [ 7:0] nes_game_index_next_w;
@@ -220,14 +222,14 @@ module nes_boot_controller
             prg_rom_received_r  <= 1'b0;
             chr_rom_received_r  <= 1'b0;
             read_finished_r     <= 1'b0;
-            boot_complete_r     <= 1'b0;
+            rom_loaded_r     <= 1'b0;
             get_game_index_r    <= 1'b1;
         end else begin
             header_received_r   <= header_received_next_w;
             prg_rom_received_r  <= prg_rom_received_next_w;
             chr_rom_received_r  <= chr_rom_received_next_w;
             read_finished_r     <= read_finished_next_w;
-            boot_complete_r     <= boot_complete_next_w;
+            rom_loaded_r     <= rom_loaded_next_w;
             get_game_index_r    <= 1'b0;
         end
 
@@ -261,11 +263,34 @@ module nes_boot_controller
     assign load_ok_w               = nes_data_received_w && read_result_is_ok_r;
     // The card controller treats read_finished as a power-off request.
     assign power_off_request_w     = read_finished_r && !load_ok_w;
-    // Keep the NES running even when later SD transactions leave IDLE.
-    assign boot_complete_next_w    = boot_complete_r ||
+    // Hold ROM completion across both metadata reads.
+    assign rom_loaded_next_w    = rom_loaded_r ||
                                      (read_finished_r && load_ok_w && sd_is_idle_w && !sd_disable_o);
 
-    assign nes_booting_w           = ~boot_complete_r;
+    // Capture once after SD initialization. Changing switches cannot cut a transfer short.
+    (* ASYNC_REG = "TRUE" *) reg [1:0] skip_sync_r;
+    reg skip_r;
+    always @(posedge clk_i) begin
+        if (rst_i) begin
+            skip_sync_r <= 0;
+            skip_r <= 0;
+        end else begin
+            skip_sync_r <= {skip_sync_r[0],skip_scan_i};
+            if (state_r == PREPARE_HEADER_READ)
+                skip_r <= skip_sync_r[1];
+        end
+    end
+    wire reader_done_w;
+    wire [7:0] reader_debug_w;
+    wire scan_done_w = skip_r ? rom_loaded_r : reader_done_w;
+
+    // 4x: waiting for SD/DDR. 5x: ROM FSM. 6x/7x: A/B. 81: bypass.
+    wire [7:0] boot_phase_w = (state_r == WAITING_SD_DDR2_READY) ?
+        {4'h4, sd_clk_full_speed_o, sd_is_idle_w, boot_receiver_ready_i, sd_disable_o} :
+        {4'h5, state_r};
+    assign save_debug_o = !rom_loaded_r ? boot_phase_w :
+                          skip_r ? 8'h81 : reader_debug_w;
+    assign nes_booting_w           = ~scan_done_w;
 
     assign boot_data_w             = {rom_data_counter_r, sd_data_byte_w};
     assign boot_data_valid_w       = reading_data_block_sn_w && sd_data_byte_received_w && ~nes_data_received_w &&
@@ -279,7 +304,7 @@ module nes_boot_controller
         .valid_i(parsing_header_w || boot_data_valid_w),
         .data_i(sd_data_byte_w), .crc_o(image_crc_w)
     );
-    assign rom_crc32_o = boot_complete_r ? image_crc_w : 32'd0;
+    assign rom_crc32_o = scan_done_w ? image_crc_w : 32'd0;
 
     // Latch the switch setting once after reset. Reversing the bits makes SW15
     // the least significant bit of the slot number and SW8 the most significant.
@@ -410,6 +435,18 @@ module nes_boot_controller
     assign nes_sign_is_good_next_w     = (check_nes_sign_w          ) ?  nes_sign_testing_w          : nes_sign_is_good_r;
 
 
+    // Keep the reader on the bus and the NES in reset until both reads finish.
+    wire [31:0] save_block_w;
+    wire save_start_w;
+    sd_save_reader save_reader (
+        .clk_i(clk_i), .rst_i(rst_i), .rom_loaded_i(rom_loaded_r && !skip_r),
+        .slot_i(nes_game_index_r), .rom_crc_i(image_crc_w),
+        .idle_i(sd_is_idle_w), .result_ok_i(sd_cmd_result_is_ok_w),
+        .byte_valid_i(sd_data_byte_received_w), .index_i(sd_data_counter_w),
+        .byte_i(sd_data_byte_w), .block_o(save_block_w), .start_o(save_start_w),
+        .done_o(reader_done_w), .debug_o(reader_debug_w)
+    );
+
     // SD controller logic
     sd_card_controller
         sd_card_controller
@@ -431,14 +468,14 @@ module nes_boot_controller
             .sd_data_counter_o      (sd_data_counter_w      ),
             .sd_data_byte_o         (sd_data_byte_w         ),
             .sd_data_byte_received_o(sd_data_byte_received_w),
-            .sd_block_addr_i        (block_addr_r           ),
-            .sd_start_block_read_i  (start_block_read_r     ),
+            .sd_block_addr_i        (rom_loaded_r ? save_block_w : block_addr_r),
+            .sd_start_block_read_i  (rom_loaded_r ? save_start_w : start_block_read_r),
             .sd_read_finished_i     (power_off_request_w    )
         );
 
 
     // Outputs
-    assign nes_boot_complete_o    = boot_complete_r;
+    assign nes_boot_complete_o    = scan_done_w;
     assign nes_booting_o          = nes_booting_w;
 
     assign boot_data_o            = boot_data_w;

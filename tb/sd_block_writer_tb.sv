@@ -10,7 +10,10 @@ module sd_block_writer_tb;
     always #10 clk = ~clk;
     initial #8000000 $fatal(1, "Writer test timed out");
 
-    sd_block_writer #(.BUSY_BYTES(8), .SOURCE_CYCLES(32)) dut (
+    sd_spi_bus #(.BUSY_BYTES(8), .SOURCE_CYCLES(32)) dut (
+        .boot_complete_i(1'b1),
+        .reader_clk_i(1'b1), .reader_ncs_i(1'b1), .reader_ncs_en_i(1'b0),
+        .reader_mosi_i(1'b1), .reader_mosi_en_i(1'b0),
         .clk_i(clk), .rst_i(rst), .start_i(start), .block_i(lba),
         .data_i(accepted[7:0]), .valid_i(valid), .ready_o(ready),
         .busy_o(busy), .done_o(done), .error_o(error_code),

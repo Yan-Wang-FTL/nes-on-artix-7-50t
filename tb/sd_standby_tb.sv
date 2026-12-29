@@ -9,8 +9,28 @@ module sd_standby_tb;
         if (rst) received <= 0;
         else if (valid) received <= received + 1;
 
+    wire rclk, rcs, rmosi, rme, cs, mosi, ce, me, busy;
+    sd_spi_bus bus (
+        .clk_i(clk), .rst_i(rst), .boot_complete_i(done),
+        .reader_clk_i(rclk), .reader_ncs_i(rcs), .reader_ncs_en_i(cs_en),
+        .reader_mosi_i(rmosi), .reader_mosi_en_i(rme),
+        .start_i(1'b0), .block_i(32'd0), .data_i(8'd0), .valid_i(1'b0),
+        .busy_o(busy), .spi_clk_o(sclk), .spi_ncs_o(cs), .spi_ncs_en_o(ce),
+        .spi_mosi_o(mosi), .spi_mosi_en_o(me), .spi_miso_i(miso)
+    );
+
+    always @(negedge sclk)
+        if (done && !rst) $fatal(1,"Unexpected SPI edge after handoff");
+    always @(negedge clk) if (!rst) begin
+        if (!done && {sclk,cs,ce,mosi,me} !== {rclk,rcs,cs_en,rmosi,rme})
+            $fatal(1,"Reader signals changed before handoff");
+        if (done && {rclk,cs_en,sclk,cs,ce,mosi,me,busy} !== 8'b10111110)
+            $fatal(1,"Unsafe handoff or unexpected writer activity");
+    end
+
     nes_boot_controller dut (
-        .clk_i(clk), .rst_i(rst), .spi_miso_i(miso), .spi_clk_o(sclk),
+        .clk_i(clk), .rst_i(rst), .spi_miso_i(miso), .spi_clk_o(rclk), .spi_ncs_o(rcs),
+        .spi_mosi_o(rmosi), .spi_mosi_en_o(rme),
         .spi_ncs_en_o(cs_en), .sd_disable_o(disabled), .sd_clk_full_speed_o(fast),
         .nes_game_index_i(8'd0), .boot_receiver_ready_i(1'b1),
         .nes_boot_complete_o(done), .boot_data_valid_o(valid)

@@ -627,6 +627,22 @@ module cartridge
         );
 
 
+    wire reader_clk_w, reader_ncs_w, reader_ncs_en_w;
+    wire reader_mosi_w, reader_mosi_en_w;
+
+    sd_spi_bus sd_spi_bus (
+        .clk_i(sd_adjust_clk_i), .rst_i(sd_rst_i),
+        .boot_complete_i(nes_boot_complete_o),
+        .reader_clk_i(reader_clk_w), .reader_ncs_i(reader_ncs_w),
+        .reader_ncs_en_i(reader_ncs_en_w), .reader_mosi_i(reader_mosi_w),
+        .reader_mosi_en_i(reader_mosi_en_w),
+        // Disable physical writes until the save controller is connected.
+        .start_i(1'b0), .block_i(32'd0), .data_i(8'd0), .valid_i(1'b0),
+        .ready_o(), .busy_o(), .done_o(), .error_o(),
+        .spi_clk_o(spi_clk_o), .spi_ncs_o(spi_ncs_o), .spi_ncs_en_o(spi_ncs_en_o),
+        .spi_mosi_o(spi_mosi_o), .spi_mosi_en_o(spi_mosi_en_o), .spi_miso_i(spi_miso_i)
+    );
+
     // Load the NES image from the SD card
     nes_boot_controller
         nes_boot_controller
@@ -634,11 +650,11 @@ module cartridge
             .clk_i                   (sd_adjust_clk_i         ),
             .rst_i                   (sd_rst_i                ),
 
-            .spi_clk_o               (spi_clk_o               ),
-            .spi_ncs_o               (spi_ncs_o               ),
-            .spi_ncs_en_o            (spi_ncs_en_o            ),
-            .spi_mosi_o              (spi_mosi_o              ),
-            .spi_mosi_en_o           (spi_mosi_en_o           ),
+            .spi_clk_o               (reader_clk_w            ),
+            .spi_ncs_o               (reader_ncs_w            ),
+            .spi_ncs_en_o            (reader_ncs_en_w         ),
+            .spi_mosi_o              (reader_mosi_w           ),
+            .spi_mosi_en_o           (reader_mosi_en_w        ),
             .spi_miso_i              (spi_miso_i              ),
 
             .sd_disable_o            (sd_disable_o            ),

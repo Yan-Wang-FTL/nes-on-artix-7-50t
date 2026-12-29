@@ -53,6 +53,7 @@ module cartridge
         output wire        sd_disable_o,        // Power off the SD card
         output wire        sd_clk_full_speed_o, // Switch the SD controller to full speed
         input  wire        skip_scan_i,          // Diagnostic bypass sampled before the first ROM read
+        output wire [7:0]  save_plan_o,          // Read-only A/B selection diagnostics
         output wire [7:0]  save_debug_o,         // Read-only save header diagnostics
         output wire [31:0] rom_crc32_o,          // Valid after successful boot
         output wire        nes_boot_complete_o, // Game loaded and ready to run
@@ -668,6 +669,7 @@ module cartridge
             .nes_game_index_i        (nes_game_index_i        ),
             .nes_booting_o           (nes_booting_w           ),
             .skip_scan_i             (skip_scan_i             ),
+            .save_plan_o             (save_plan_o             ),
             .save_debug_o            (save_debug_o            ),
             .rom_crc32_o             (rom_crc32_o             ),
             .nes_boot_complete_o     (nes_boot_complete_o     ),

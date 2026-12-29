@@ -5,7 +5,7 @@ module sd_snapshot_stream_tb;
     integer half_period=23;
     always #10 clk = ~clk;
     always #(half_period) ram = ~ram;
-    initial #40000000 $fatal(1,"Timeout");
+    initial #60000000 $fatal(1,"Timeout");
     wire freeze, frozen, scan, rd, rv, launch, valid, ready, wd, busy, done;
     wire sclk, cs, mosi;
     wire [3:0] we, error_code;
@@ -14,6 +14,12 @@ module sd_snapshot_stream_tb;
     wire [31:0] block_num;
     reg [7:0] main_q;
     reg [31:0] base;
+    reg authorized=0, bank;
+    reg [7:0] slot, seq;
+    reg [31:0] rom_id;
+    // Last 12 bytes from tb/test_sd_save_layout.py for the pattern below.
+    reg [95:0] expected_tail;
+    localparam [95:0] RECORD_A=96'h4e5302ff929d179ed698d02a, RECORD_B=96'h4e530200929d179e5a5fb4e0;
     integer accepted, scenario, launches;
     function automatic [7:0] pattern(input integer a);
         pattern = (a*37) ^ (a>>4) ^ (a>>8);
@@ -30,7 +36,8 @@ module sd_snapshot_stream_tb;
         .ram_clk_i(ram), .ram_rst_i(rst), .freeze_o(freeze), .frozen_i(frozen),
         .snapshot_rd_o(rd), .snapshot_addr_o(addr), .snapshot_data_i(q),
         .snapshot_valid_i(rv), .sd_clk_i(clk), .sd_rst_i(rst), .start_i(start),
-        .base_i(base), .busy_o(busy), .done_o(done), .error_o(error_code),
+        .target_valid_i(authorized), .target_b_i(bank), .slot_i(slot),
+        .seq_i(seq), .rom_crc_i(rom_id), .busy_o(busy), .done_o(done), .error_o(error_code),
         .writer_start_o(launch), .block_o(block_num), .data_o(data),
         .valid_o(valid), .ready_i(ready), .writer_done_i(wd), .writer_error_i(we)
     );
@@ -48,7 +55,7 @@ module sd_snapshot_stream_tb;
             launches <= 0;
         end else begin
             if (launch) begin
-                if (!frozen || block_num !== base+launches || accepted !== launches*512)
+                if (!frozen || block_num !== base+(launches==24 ? 63 : launches) || accepted !== launches*512)
                     $fatal(1,"Bad sector sequence");
                 launches <= launches+1;
             end
@@ -87,11 +94,20 @@ module sd_snapshot_stream_tb;
         reg [7:0] d;
         begin
             @(negedge clk);
+            authorized=1;
+            bank=scenario[0];
+            base=bank ? 32'h2fc0 : 32'h2f80;
+            expected_tail=bank ? RECORD_B : RECORD_A;
+            slot=2;
+            seq=bank ? 0 : 255;
+            rom_id=32'h9e179d92;
             start=1;
             @(negedge clk);
             start=0;
+            // Changing inputs during a transaction must not redirect it.
+            slot=7; bank=!bank; seq=19; rom_id=0;
             for (i=0; i<count; i=i+1) begin
-                cmd = {8'h58,base+i};
+                cmd = {8'h58,base+(i==24 ? 32'd63 : i)};
                 crc7 = 0;
                 for (k=39; k>=0; k=k-1)
                     crc7 = (crc7<<1) ^ ((crc7[6]^cmd[k]) ? 7'h09 : 7'h00);
@@ -102,7 +118,9 @@ module sd_snapshot_stream_tb;
                 exchange('hfe,'hff,0);
                 crc = 0;
                 for (j=0; j<512; j=j+1) begin
-                    d = pattern(i*512+j);
+                    if (i < 24) d = pattern(i*512+j);
+                    else if (j < 500) d = 0;
+                    else d = expected_tail[95-(j-500)*8 -: 8];
                     exchange(d,'hff,0);
                     for (k=7; k>=0; k=k-1)
                         crc = (crc<<1) ^ ((crc[15]^d[k]) ? 16'h1021 : 16'h0);
@@ -131,12 +149,14 @@ module sd_snapshot_stream_tb;
         scenario=0;
         repeat (12) @(negedge clk);
         rst=0;
-        base=32'h0012fff4;
-        run_save(24,0);
+        @(negedge clk); start=1;
+        @(negedge clk); start=0;
+        repeat (100) @(negedge clk);
+        if (busy || freeze || launch || !cs) $fatal(1,"Unauthorized start");
+        run_save(25,0);
         scenario=1;
         half_period=7;
-        base=32'h5678;
-        run_save(24,0);
+        run_save(25,0);
         scenario=2;
         run_save(3,1);
         @(negedge clk); start=1;
@@ -144,7 +164,13 @@ module sd_snapshot_stream_tb;
         repeat (100) @(negedge clk);
         if (stream.freeze_r || launch || busy || !cs || error_code !== 7)
             $fatal(1,"Unexpected retry after error");
-        $display("PASS snapshot stream");
+        @(negedge clk); rst=1;
+        repeat (12) @(negedge clk);
+        rst=0;
+        scenario=3;
+        run_save(25,1);
+        if (error_code !== 7) $fatal(1,"Commit rejection was hidden");
+        $display("PASS snapshot stream and commit");
         $finish;
     end
 endmodule

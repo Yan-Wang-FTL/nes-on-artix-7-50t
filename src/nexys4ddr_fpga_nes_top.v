@@ -84,7 +84,7 @@ module nexys4ddr_fpga_nes_top
     // SD game loader signals
     wire        sd_clk_full_speed_w;
     wire        nes_boot_complete_w;
-    wire [7:0] save_debug_w;
+    wire [7:0] save_debug_w, save_plan_w;
     wire [31:0] rom_crc32_w;
     // SW7 displays one byte on LED15..8. SW4:3 select low to high.
     wire [7:0] crc_debug_w = rom_crc32_w[{sw_i[4:3], 3'b000} +: 8];
@@ -177,6 +177,7 @@ module nexys4ddr_fpga_nes_top
     assign led_o[   6]        = ~sd_disable_o;
     assign led_o[   7]        = nes_boot_complete_w;
     assign led_o[15:8]        = (~sys_main_arstn_w) ? nes_game_index_w :
+                                (sw_i[7] && sw_i[6] && sw_i[3]) ? save_plan_w :
                                 (sw_i[7] && sw_i[6]) ? save_debug_w :
                                 (sw_i[7]) ? crc_debug_w :
                                 (sw_i[6]) ? snapshot_debug_w :
@@ -278,6 +279,7 @@ module nexys4ddr_fpga_nes_top
             .sd_disable_o       (sd_disable_o       ),
             .sd_clk_full_speed_o(sd_clk_full_speed_w),
             .skip_scan_i        (sw_i[7] && sw_i[6] && sw_i[4]),
+            .save_plan_o        (save_plan_w        ),
             .save_debug_o       (save_debug_w       ),
             .rom_crc32_o        (rom_crc32_w        ),
             .nes_boot_complete_o(nes_boot_complete_w),

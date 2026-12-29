@@ -1,6 +1,6 @@
 // MIT License. See LICENSE for details.
-// Read-only metadata probe. A matching header is only a candidate.
-// Never authorize a restore or overwrite before verifying the payload CRC.
+// Verify each matching save in one pass. No RAM writes or physical SD writes.
+// A transport error invalidates the scan. A CRC32 mismatch invalidates one copy.
 module sd_save_reader (
     input wire clk_i, rst_i, rom_loaded_i,
     input wire [7:0] slot_i,
@@ -11,60 +11,97 @@ module sd_save_reader (
     output wire [31:0] block_o,
     output wire start_o,
     output reg done_o,
-    output wire [7:0] debug_o
+    output wire [7:0] debug_o,
+    output wire restore_valid_o, restore_b_o,
+    output wire target_valid_o, target_b_o,
+    output wire [7:0] next_seq_o
 );
-    localparam [1:0] WAIT_ROM=0, REQUEST=1, WAIT_BUSY=2, RECEIVE=3;
-    reg [1:0] state_r;
-    reg bank_r, magic_r, match_r;
-    reg [1:0] read_ok_r, has_magic_r, candidate_r;
-    wire [31:0] a_commit_w, b_commit_w;
-
-    // Only the address outputs are needed until the payload check is added.
+    localparam [2:0] WAIT_ROM=0, REQUEST=1, WAIT_BUSY=2, RECEIVE=3,
+                     APPEND=4, VERIFY=5, ADVANCE=6;
+    reg [2:0] state_r;
+    reg bank_r, payload_r, magic_r, match_r, saw_byte_r;
+    reg [4:0] sector_r;
+    reg [2:0] tail_r;
+    reg [1:0] read_ok_r, has_magic_r, verified_r;
+    reg [7:0] a_seq_r, b_seq_r;
+    reg [63:0] metadata_r;
+    reg [31:0] expected_r;
+    wire [31:0] a_commit_w, b_commit_w, a_data_w, b_data_w, crc_w;
+    wire conflict_w;
+    wire [31:0] base_w = bank_r ? b_data_w : a_data_w;
+    wire scan_ok_w = done_o && (&read_ok_r);
     sd_save_layout layout_addr (
-        .slot_i(slot_i), .scan_ok_i(1'b0), .a_valid_i(1'b0), .b_valid_i(1'b0),
-        .a_seq_i(8'd0), .b_seq_i(8'd0),
-        .a_commit_o(a_commit_w), .b_commit_o(b_commit_w)
+        .slot_i(slot_i), .scan_ok_i(scan_ok_w),
+        .a_valid_i(verified_r[0]), .b_valid_i(verified_r[1]),
+        .a_seq_i(a_seq_r), .b_seq_i(b_seq_r), .conflict_o(conflict_w),
+        .a_data_o(a_data_w), .b_data_o(b_data_w),
+        .a_commit_o(a_commit_w), .b_commit_o(b_commit_w),
+        .restore_valid_o(restore_valid_o), .restore_b_o(restore_b_o),
+        .target_valid_o(target_valid_o), .target_b_o(target_b_o),
+        .next_seq_o(next_seq_o), .target_data_o(), .target_commit_o()
     );
-    assign block_o = bank_r ? b_commit_w : a_commit_w;
-    assign start_o = state_r == REQUEST && idle_i;
-    reg saw_byte_r;
-    always @(posedge clk_i) begin
-        if (rst_i || start_o) saw_byte_r <= 0;
-        else if (state_r == RECEIVE && byte_valid_i) saw_byte_r <= 1;
-    end
-    // While scanning show the bank, byte activity, idle input and reader state.
-    assign debug_o = !done_o ? {3'b011, bank_r, saw_byte_r, idle_i, state_r} :
-                     {done_o, done_o && !(&read_ok_r),
+    // Both bank starts are aligned to 64 sectors. Payload indices are 0..23.
+    assign block_o = payload_r ? {base_w[31:5], sector_r} :
+                                 (bank_r ? b_commit_w : a_commit_w);
+    assign start_o = state_r == REQUEST && idle_i && !done_o;
+    wire receive_w = state_r == RECEIVE && byte_valid_i;
+    wire append_w = state_r == APPEND;
+    // Clear once per bank. The eight header bytes follow the payload in
+    // the CRC input stream, even though the commit sector was read first.
+    sd_save_crc32 save_crc (
+        .clk_i(clk_i), .rst_i(rst_i), .clear_i(start_o && !payload_r),
+        .valid_i((receive_w && payload_r) || append_w),
+        .data_i(append_w ? metadata_r[7:0] : byte_i), .crc_o(crc_w)
+    );
+
+    // LED9/8 indicate verified A/B copies. LED14 flags I/O or sequence conflict.
+    assign debug_o = !done_o ? {3'b011, bank_r, saw_byte_r, idle_i, state_r[1:0]} :
+                     {done_o, !scan_ok_w || conflict_w,
                       read_ok_r[0], read_ok_r[1], has_magic_r[0], has_magic_r[1],
-                      candidate_r[0], candidate_r[1]};
+                      verified_r[0], verified_r[1]};
 
     always @(posedge clk_i) begin
         if (rst_i) begin
             state_r <= WAIT_ROM;
             bank_r <= 0;
+            payload_r <= 0;
+            sector_r <= 0;
+            tail_r <= 0;
             done_o <= 0;
             read_ok_r <= 0;
             has_magic_r <= 0;
-            candidate_r <= 0;
+            verified_r <= 0;
             magic_r <= 0;
             match_r <= 0;
+            saw_byte_r <= 0;
+            a_seq_r <= 0;
+            b_seq_r <= 0;
+            metadata_r <= 0;
+            expected_r <= 0;
         end else if (!done_o) begin
             case (state_r)
                 WAIT_ROM: if (rom_loaded_i) state_r <= REQUEST;
                 REQUEST: if (idle_i) begin
                     magic_r <= 1;
                     match_r <= 1;
+                    saw_byte_r <= 0;
                     state_r <= WAIT_BUSY;
                 end
-                // The SD controller registers its start input before leaving IDLE.
                 WAIT_BUSY: if (!idle_i) state_r <= RECEIVE;
                 RECEIVE: begin
-                    if (byte_valid_i) begin
+                    if (byte_valid_i) saw_byte_r <= 1;
+                    if (byte_valid_i && !payload_r) begin
                         if (index_i < 500 && byte_i != 0) match_r <= 0;
+                        if (index_i >= 500 && index_i < 508)
+                            metadata_r <= {byte_i, metadata_r[63:8]};
+                        if (index_i >= 508)
+                            expected_r <= {byte_i, expected_r[31:8]};
                         case (index_i)
                             500: if (byte_i != 8'h4e) magic_r <= 0;
                             501: if (byte_i != 8'h53) magic_r <= 0;
                             502: if (byte_i != slot_i) match_r <= 0;
+                            503: if (bank_r) b_seq_r <= byte_i;
+                                 else a_seq_r <= byte_i;
                             504: if (byte_i != rom_crc_i[7:0]) match_r <= 0;
                             505: if (byte_i != rom_crc_i[15:8]) match_r <= 0;
                             506: if (byte_i != rom_crc_i[23:16]) match_r <= 0;
@@ -72,18 +109,46 @@ module sd_save_reader (
                             default: ;
                         endcase
                     end
-                    // Sample the command result on the first idle cycle.
+                    // Sample CMD17 status on the first idle cycle.
                     if (idle_i) begin
-                        read_ok_r[bank_r] <= result_ok_i;
-                        has_magic_r[bank_r] <= result_ok_i && magic_r;
-                        candidate_r[bank_r] <= result_ok_i && magic_r && match_r;
-                        if (bank_r) done_o <= 1;
-                        else begin
-                            bank_r <= 1;
+                        if (!result_ok_i) begin
+                            read_ok_r[bank_r] <= 0;
+                            state_r <= ADVANCE;
+                        end else if (!payload_r) begin
+                            read_ok_r[bank_r] <= 1;
+                            has_magic_r[bank_r] <= magic_r;
+                            if (magic_r && match_r) begin
+                                sector_r <= 0;
+                                payload_r <= 1;
+                                state_r <= REQUEST;
+                            end else state_r <= ADVANCE;
+                        end else if (sector_r == 23) begin
+                            tail_r <= 0;
+                            state_r <= APPEND;
+                        end else begin
+                            sector_r <= sector_r + 1'b1;
                             state_r <= REQUEST;
                         end
                     end
                 end
+                APPEND: begin
+                    metadata_r <= {8'd0, metadata_r[63:8]};
+                    tail_r <= tail_r + 1'b1;
+                    if (tail_r == 7) state_r <= VERIFY;
+                end
+                VERIFY: begin
+                    verified_r[bank_r] <= crc_w == expected_r;
+                    state_r <= ADVANCE;
+                end
+                ADVANCE: begin
+                    payload_r <= 0;
+                    if (bank_r) done_o <= 1;
+                    else begin
+                        bank_r <= 1;
+                        state_r <= REQUEST;
+                    end
+                end
+                default: state_r <= WAIT_ROM;
             endcase
         end
     end

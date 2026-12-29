@@ -24,6 +24,7 @@ module nes_boot_controller
         input  wire [ 7:0] nes_game_index_i,      // Game slot on the SD card
         output wire        nes_booting_o,         // Loading the game from the SD card
         input  wire        skip_scan_i,          // Diagnostic bypass sampled before the first ROM read
+        output wire [7:0]  save_plan_o,          // Read-only A/B selection diagnostics
         output wire [7:0]  save_debug_o,         // Read-only save header diagnostics
         output wire [31:0] rom_crc32_o,          // Valid after successful boot
         output wire        nes_boot_complete_o,   // Game loaded and NES ready to run
@@ -282,6 +283,10 @@ module nes_boot_controller
     end
     wire reader_done_w;
     wire [7:0] reader_debug_w;
+    wire restore_valid_w, restore_b_w, target_valid_w, target_b_w;
+    wire [7:0] next_seq_w;
+    assign save_plan_o = {restore_valid_w, restore_b_w, target_valid_w,
+                          target_b_w, next_seq_w[3:0]};
     wire scan_done_w = skip_r ? rom_loaded_r : reader_done_w;
 
     // 4x: waiting for SD/DDR. 5x: ROM FSM. 6x/7x: A/B. 81: bypass.
@@ -444,6 +449,9 @@ module nes_boot_controller
         .idle_i(sd_is_idle_w), .result_ok_i(sd_cmd_result_is_ok_w),
         .byte_valid_i(sd_data_byte_received_w), .index_i(sd_data_counter_w),
         .byte_i(sd_data_byte_w), .block_o(save_block_w), .start_o(save_start_w),
+        .restore_valid_o(restore_valid_w), .restore_b_o(restore_b_w),
+        .target_valid_o(target_valid_w), .target_b_o(target_b_w),
+        .next_seq_o(next_seq_w),
         .done_o(reader_done_w), .debug_o(reader_debug_w)
     );
 

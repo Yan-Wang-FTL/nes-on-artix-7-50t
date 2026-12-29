@@ -5,7 +5,7 @@ module sd_standby_tb;
     wire sclk, cs_en, disabled, fast, done, valid;
     wire [31:0] rom_crc;
     integer received;
-    wire [7:0] debug;
+    wire [7:0] debug, plan;
     reg skip;
     reg [7:0] switches;
     always #10 clk = ~clk;
@@ -37,7 +37,7 @@ module sd_standby_tb;
         .clk_i(clk), .rst_i(rst), .spi_miso_i(miso), .spi_clk_o(rclk), .spi_ncs_o(rcs),
         .spi_mosi_o(rmosi), .spi_mosi_en_o(rme),
         .spi_ncs_en_o(cs_en), .sd_disable_o(disabled), .sd_clk_full_speed_o(fast),
-        .skip_scan_i(skip), .save_debug_o(debug), .nes_game_index_i(switches), .boot_receiver_ready_i(1'b1),
+        .skip_scan_i(skip), .save_plan_o(plan), .save_debug_o(debug), .nes_game_index_i(switches), .boot_receiver_ready_i(1'b1),
         .rom_crc32_o(rom_crc), .nes_boot_complete_o(done), .boot_data_valid_o(valid)
     );
 
@@ -58,11 +58,11 @@ module sd_standby_tb;
         wait (`SPI.state_r == `SPI.CHECK_RESPONSE);
     endtask
 
-    task run_image(input integer chr, input bit corrupt, input integer mode, input [7:0] expected);
-        integer last, i, j, k;
+    task run_image(input integer chr, input bit corrupt, input integer mode, input [7:0] expected, input [7:0] expected_plan);
+        integer last, i, j, k, sector;
         reg [7:0] data;
         reg [15:0] crc;
-        reg [31:0] rom_id, lba;
+        reg [31:0] rom_id, lba, checksum;
         rom_id = chr ? 32'h1ecbc219 : 32'h2d4b30d0;
         switches = 8'h40; // SW14 selects slot 2.
         skip = mode == 6;
@@ -108,8 +108,14 @@ module sd_standby_tb;
             wait (`SPI.state_r == `SPI.STOP_TRANSFERRING);
         end
         // 0: blank, 1: A matches, B wrong ROM, 2: bad A CRC, B matches,
-        // 3: A wrong slot, B wrong magic, 4: both match, 5: bad B CRC.
+        // 3: wrong slot/magic, 4: both valid, 5: bad B transport, 6: bypass.
+        // 7: damaged B payload with good SD CRC16, 8: payload transport failure.
+        // 9: nonadjacent generations, 10: sequence wrap, 11: damaged metadata.
         if (!corrupt && mode != 6) for (i=0; i<2; i=i+1) begin
+            // Precomputed via test_sd_save_layout.writes, using the payload below.
+            checksum = i ? 32'h66a98a8f : (chr ? 32'h1f500118 : 32'h2606fe77);
+            if (mode == 9 && i) checksum = 32'h642dc273;
+            if (mode == 10) checksum = i ? 32'haccd4d03 : 32'h1b66d7c7;
             lba = i ? 32'h2fff : 32'h2fbf;
             wait (`SPI.state_r == `SPI.RECEIVING_RESPONSE);
             if (debug !== (i ? 8'h73 : 8'h63)) $fatal(1,"Bad scan phase %h",debug);
@@ -127,11 +133,13 @@ module sd_standby_tb;
                     500: data = (mode == 3 && i == 1) ? 0 : "N";
                     501: data = "S";
                     502: data = (mode == 3 && i == 0) ? 3 : 2;
-                    503: data = 8'hfe + i;
+                    503: data = (mode == 9 && i) ? 5 : (mode == 10 ? 255 : 254) + i +
+                                (mode == 11 && !i);
                     504: data = rom_id[7:0] ^ (mode == 1 && i == 1);
                     505: data = rom_id[15:8];
                     506: data = rom_id[23:16];
                     507: data = rom_id[31:24];
+                    508,509,510,511: data = checksum[(j-508)*8 +: 8];
                     default: data = 0;
                 endcase
                 send_byte(data);
@@ -143,8 +151,36 @@ module sd_standby_tb;
             @(negedge sclk);
             miso <= 1;
             wait (`SPI.state_r == `SPI.STOP_TRANSFERRING);
+            if (mode==0 || mode==3 || (mode==1 && i) || (mode==2 && !i) ||
+                (mode==5 && i)) continue;
+            for (sector=0; sector<24; sector=sector+1) begin
+                lba = (i ? 32'h2fc0 : 32'h2f80) + sector;
+                wait (`SPI.state_r == `SPI.RECEIVING_RESPONSE);
+                if (`SPI.sd_cmd_data_i !== {8'h51,lba} || done || plan !== 0)
+                    $fatal(1,"Wrong payload address or premature selection");
+                reply(0,1);
+                wait (`SPI.state_r == `SPI.RECEIVING_TOKEN);
+                repeat (6) @(negedge sclk);
+                send_byte(8'hfe);
+                crc=0;
+                for (j=0; j<512; j=j+1) begin
+                    data = i*97 + sector + j;
+                    if (mode==7 && i && sector==23 && j==511) data = data ^ 1;
+                    send_byte(data);
+                    for (k=7; k>=0; k=k-1)
+                        crc = (crc << 1) ^ ((crc[15] ^ data[k]) ? 16'h1021 : 16'h0);
+                end
+                send_byte(crc[15:8]);
+                send_byte(crc[7:0] ^ (mode==8 && i && sector==2));
+                @(negedge sclk);
+                miso <= 1;
+                wait (`SPI.state_r == `SPI.STOP_TRANSFERRING);
+                if (mode==8 && i && sector==2) break;
+            end
         end
         repeat (256) @(negedge clk);
+        if (plan !== expected_plan) $fatal(1,"mode=%d plan=%h expected=%h",mode,plan,expected_plan);
+        if (expected_plan == 8'hbf && dut.next_seq_w !== 8'hff) $fatal(1,"Bad sequence");
         if (debug !== expected) $fatal(1,"mode=%d debug=%h expected=%h",mode,debug,expected);
         if (received !== last*512) $fatal(1,"Unexpected byte count %d",received);
         // zlib.crc32 over header + PRG + CHR, excluding 496 padding bytes.
@@ -161,18 +197,23 @@ module sd_standby_tb;
     endtask
 
     initial begin
-        run_image(0,0,0,8'hb0);
-        run_image(1,0,1,8'hbe);
-        run_image(0,0,2,8'hd5);
-        run_image(0,0,3,8'hb8);
-        run_image(0,0,4,8'hbf);
-        run_image(0,0,5,8'hea);
-        run_image(0,1,0,8'h58);
-        run_image(1,0,6,8'h81);
-        run_image(0,1,6,8'h58);
+        run_image(0,0,0,8'hb0,8'h20);
+        run_image(1,0,1,8'hbe,8'hbf);
+        run_image(0,0,2,8'hd5,8'h00);
+        run_image(0,0,3,8'hb8,8'h20);
+        run_image(0,0,4,8'hbf,8'he0);
+        run_image(0,0,5,8'hea,8'h00);
+        run_image(0,1,0,8'h58,8'h00);
+        run_image(1,0,6,8'h81,8'h00);
+        run_image(0,1,6,8'h58,8'h00);
+        run_image(0,0,7,8'hbe,8'hbf);
+        run_image(0,0,8,8'hee,8'h00);
+        run_image(0,0,9,8'hff,8'h00);
+        run_image(0,0,10,8'hbf,8'he1);
+        run_image(0,0,11,8'hbd,8'he0);
         $display("PASS SD standby");
         $finish;
     end
-    initial #180000000 $fatal(1,"Timeout after %d bytes",received);
+    initial #350000000 $fatal(1,"Timeout after %d bytes",received);
 endmodule
 `undef SPI

@@ -67,6 +67,7 @@
 #    "/src/misc/input_filter.v"
 #    "/src/misc/reset_synchronizer.v"
 #    "/src/misc/simple_dual_port_2_clock_ram.v"
+#    "/src/misc/dual_port_prg_ram.v"
 #    "/src/misc/single_port_no_change_ram.v"
 #    "/src/misc/vga_controller.v"
 #    "/src/ppu/ppu_RP2C02.v"
@@ -129,6 +130,7 @@ proc checkRequiredFiles {origin_dir} {
  "[file normalize "$origin_dir/src/misc/input_filter.v"]"\
  "[file normalize "$origin_dir/src/misc/reset_synchronizer.v"]"\
  "[file normalize "$origin_dir/src/misc/simple_dual_port_2_clock_ram.v"]"\
+ "[file normalize "$origin_dir/src/misc/dual_port_prg_ram.v"]"\
  "[file normalize "$origin_dir/src/misc/single_port_no_change_ram.v"]"\
  "[file normalize "$origin_dir/src/misc/vga_controller.v"]"\
  "[file normalize "$origin_dir/src/ppu/ppu_RP2C02.v"]"\
@@ -317,6 +319,7 @@ set files [list \
  [file normalize "${origin_dir}/src/misc/input_filter.v"]\
  [file normalize "${origin_dir}/src/misc/reset_synchronizer.v"]\
  [file normalize "${origin_dir}/src/misc/simple_dual_port_2_clock_ram.v"]\
+ [file normalize "${origin_dir}/src/misc/dual_port_prg_ram.v"]\
  [file normalize "${origin_dir}/src/misc/single_port_no_change_ram.v"]\
  [file normalize "${origin_dir}/src/misc/vga_controller.v"]\
  [file normalize "${origin_dir}/src/ppu/ppu_RP2C02.v"]\

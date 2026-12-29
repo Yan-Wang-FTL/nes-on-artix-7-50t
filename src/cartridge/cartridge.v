@@ -92,7 +92,6 @@ module cartridge
 
     // On-chip cartridge memory sizes in bytes
     localparam       CHR_MEM_SIZE = 256 * 1024;
-    localparam       PRG_RAM_SIZE = 32  * 1024;
 
 
     // NROM signals
@@ -511,23 +510,23 @@ module cartridge
     assign chr_mem_rd_data_w = chr_bank_data_w[chr_bank_sel_r];
     
     
-    // Cartridge PRG RAM in block RAM
-    single_port_no_change_ram
+    // The mapper mask exposes 16 KiB. Port B is reserved for snapshot resync.
+    dual_port_prg_ram
         #(
-            .DATA_WIDTH              (8                       ),
-            .RAM_DEPTH               (PRG_RAM_SIZE            ),
-            .RAM_STYLE               ("block"                 ),
             .INIT_VAL                (`MEM_INIT_VAL           ),
             .SIMULATION              (`MEM_SIM                )
         )
         prg_ram
         (
-            .clka_i                  (prg_ram_mclk_w          ),
-            .addra_i                 (prg_ram_addr_w          ),
+            .clk_i                   (prg_ram_mclk_w          ),
+            .addra_i                 (prg_ram_addr_w[13:0]    ),
             .rda_i                   (prg_ram_rd_w            ),
             .wra_i                   (prg_ram_wr_w            ),
             .dina_i                  (prg_ram_wr_data_w       ),
-            .douta_o                 (prg_ram_rd_data_w       )
+            .douta_o                 (prg_ram_rd_data_w       ),
+            .addrb_i                 (14'd0                   ),
+            .rdb_i                   (1'b0                    ),
+            .doutb_o                 (                        )
         );
 
 

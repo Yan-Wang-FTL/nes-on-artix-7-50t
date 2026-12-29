@@ -97,6 +97,8 @@ module nes_boot_controller
     wire        prg_rom_data_ready_w;
     wire        chr_rom_data_ready_w;
     wire        nes_data_received_w;
+    wire        load_ok_w;
+    wire        power_off_request_w;
     wire [20:0] rom_data_counter_ex_w;
     wire [19:0] rom_data_counter_incr_w;
 
@@ -254,7 +256,13 @@ module nes_boot_controller
     assign rom_data_counter_incr_w = (prg_rom_data_ready_w ) ? 20'h0 : rom_data_counter_r + sd_data_byte_received_w;
 
     assign nes_data_received_w     = prg_rom_received_r  && chr_rom_received_r;
-    assign boot_complete_next_w    = nes_data_received_w && read_finished_r && sd_disable_o;
+    // The byte counters can finish before the final sector CRC is checked.
+    assign load_ok_w               = nes_data_received_w && read_result_is_ok_r;
+    // The card controller treats read_finished as a power-off request.
+    assign power_off_request_w     = read_finished_r && !load_ok_w;
+    // Keep the NES running even when later SD transactions leave IDLE.
+    assign boot_complete_next_w    = boot_complete_r ||
+                                     (read_finished_r && load_ok_w && sd_is_idle_w && !sd_disable_o);
 
     assign nes_booting_w           = ~boot_complete_r;
 
@@ -414,7 +422,7 @@ module nes_boot_controller
             .sd_data_byte_received_o(sd_data_byte_received_w),
             .sd_block_addr_i        (block_addr_r           ),
             .sd_start_block_read_i  (start_block_read_r     ),
-            .sd_read_finished_i     (read_finished_r        )
+            .sd_read_finished_i     (power_off_request_w    )
         );
 
 

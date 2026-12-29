@@ -1,0 +1,98 @@
+`timescale 1ns/1ps
+`define SPI dut.sd_card_controller.sdspi_controller
+module sd_standby_tb;
+    reg clk = 0, rst = 1, miso = 1;
+    wire sclk, cs_en, disabled, fast, done, valid;
+    integer received;
+    always #10 clk = ~clk;
+    always @(posedge clk)
+        if (rst) received <= 0;
+        else if (valid) received <= received + 1;
+
+    nes_boot_controller dut (
+        .clk_i(clk), .rst_i(rst), .spi_miso_i(miso), .spi_clk_o(sclk),
+        .spi_ncs_en_o(cs_en), .sd_disable_o(disabled), .sd_clk_full_speed_o(fast),
+        .nes_game_index_i(8'd0), .boot_receiver_ready_i(1'b1),
+        .nes_boot_complete_o(done), .boot_data_valid_o(valid)
+    );
+
+    task send_byte(input [7:0] data);
+        for (integer n = 7; n >= 0; n = n - 1) begin
+            @(negedge sclk);
+            miso <= data[n];
+        end
+    endtask
+
+    task reply(input [39:0] data, input integer len);
+        wait (`SPI.state_r == `SPI.RECEIVING_RESPONSE);
+        repeat (7) @(negedge sclk);
+        for (integer n = len; n > 0; n = n - 1)
+            send_byte(data[n*8-1 -: 8]);
+        @(negedge sclk);
+        miso <= 1;
+        wait (`SPI.state_r == `SPI.CHECK_RESPONSE);
+    endtask
+
+    task run_image(input integer chr, input bit corrupt);
+        integer last, i, j, k;
+        reg [7:0] data;
+        reg [15:0] crc;
+        rst = 1;
+        repeat (10) @(negedge clk);
+        rst = 0;
+        reply(1,1);
+        reply(40'h01000001AA,5);
+        reply(1,1);
+        reply(40'h0140380000,5);
+        reply(1,1);
+        reply(0,1);
+        reply(40'h00C0380000,5);
+        last = 32 + 16*chr;
+        for (i = 0; i <= last; i = i + 1) begin
+            reply(0,1);
+            wait (`SPI.state_r == `SPI.RECEIVING_TOKEN);
+            repeat (6) @(negedge sclk);
+            send_byte(8'hfe);
+            crc = 0;
+            for (j = 0; j < 512; j = j + 1) begin
+                case (i*512+j)
+                    0: data = "N";
+                    1: data = "E";
+                    2: data = "S";
+                    3: data = 8'h1a;
+                    4: data = 1;
+                    5: data = chr;
+                    default: data = (i*512+j < 16) ? 0 : i+j;
+                endcase
+                send_byte(data);
+                for (k = 7; k >= 0; k = k - 1)
+                    crc = (crc << 1) ^ ((crc[15] ^ data[k]) ? 16'h1021 : 16'h0);
+            end
+            send_byte(crc[15:8]);
+            send_byte(crc[7:0] ^ (corrupt && i == last));
+            @(negedge sclk);
+            miso <= 1;
+            wait (`SPI.state_r == `SPI.STOP_TRANSFERRING);
+        end
+        repeat (256) @(negedge clk);
+        if (received !== last*512) $fatal(1,"Unexpected byte count %d",received);
+        repeat (2048) begin
+            @(negedge clk);
+            if (done !== !corrupt || disabled !== corrupt || valid !== 0)
+                $fatal(1,"done=%b disabled=%b valid=%b",done,disabled,valid);
+            if (!corrupt && {fast,cs_en,sclk} !== 3'b101)
+                $fatal(1,"fast=%b cs_en=%b sclk=%b",fast,cs_en,sclk);
+        end
+        $display("PASS chr=%d corrupt=%b bytes=%d",chr,corrupt,received);
+    endtask
+
+    initial begin
+        run_image(0,0);
+        run_image(1,0);
+        run_image(0,1);
+        $display("PASS SD standby");
+        $finish;
+    end
+    initial #80000000 $fatal(1,"Timeout after %d bytes",received);
+endmodule
+`undef SPI

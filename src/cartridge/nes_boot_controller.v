@@ -23,6 +23,7 @@ module nes_boot_controller
 
         input  wire [ 7:0] nes_game_index_i,      // Game slot on the SD card
         output wire        nes_booting_o,         // Loading the game from the SD card
+        output wire [31:0] rom_crc32_o,          // Valid after successful boot
         output wire        nes_boot_complete_o,   // Game loaded and NES ready to run
 
         output wire [27:0] boot_data_o,           // Game image data from the SD card
@@ -269,6 +270,16 @@ module nes_boot_controller
     assign boot_data_w             = {rom_data_counter_r, sd_data_byte_w};
     assign boot_data_valid_w       = reading_data_block_sn_w && sd_data_byte_received_w && ~nes_data_received_w &&
                                      nes_sign_is_good_r;
+
+    // Include all 16 iNES header bytes and only the accepted PRG/CHR bytes.
+    // Suppress the partial identifier until the last SD sector passes CRC16.
+    wire [31:0] image_crc_w;
+    sd_save_crc32 image_crc (
+        .clk_i(clk_i), .rst_i(rst_i), .clear_i(1'b0),
+        .valid_i(parsing_header_w || boot_data_valid_w),
+        .data_i(sd_data_byte_w), .crc_o(image_crc_w)
+    );
+    assign rom_crc32_o = boot_complete_r ? image_crc_w : 32'd0;
 
     // Latch the switch setting once after reset. Reversing the bits makes SW15
     // the least significant bit of the slot number and SW8 the most significant.

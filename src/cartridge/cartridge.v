@@ -52,6 +52,7 @@ module cartridge
         input  wire        sd_rst_i,            // SD controller reset
         output wire        sd_disable_o,        // Power off the SD card
         output wire        sd_clk_full_speed_o, // Switch the SD controller to full speed
+        output wire [31:0] rom_crc32_o,          // Valid after successful boot
         output wire        nes_boot_complete_o, // Game loaded and ready to run
         input  wire [ 7:0] nes_game_index_i,    // Game slot on the SD card
 
@@ -664,6 +665,7 @@ module cartridge
 
             .nes_game_index_i        (nes_game_index_i        ),
             .nes_booting_o           (nes_booting_w           ),
+            .rom_crc32_o             (rom_crc32_o             ),
             .nes_boot_complete_o     (nes_boot_complete_o     ),
 
             .boot_data_o             (boot_data_w             ),

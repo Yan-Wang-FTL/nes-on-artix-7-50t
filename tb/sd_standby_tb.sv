@@ -3,6 +3,7 @@
 module sd_standby_tb;
     reg clk = 0, rst = 1, miso = 1;
     wire sclk, cs_en, disabled, fast, done, valid;
+    wire [31:0] rom_crc;
     integer received;
     always #10 clk = ~clk;
     always @(posedge clk)
@@ -22,6 +23,7 @@ module sd_standby_tb;
     always @(negedge sclk)
         if (done && !rst) $fatal(1,"Unexpected SPI edge after handoff");
     always @(negedge clk) if (!rst) begin
+        if (!done && rom_crc !== 0) $fatal(1,"Early ROM ID");
         if (!done && {sclk,cs,ce,mosi,me} !== {rclk,rcs,cs_en,rmosi,rme})
             $fatal(1,"Reader signals changed before handoff");
         if (done && {rclk,cs_en,sclk,cs,ce,mosi,me,busy} !== 8'b10111110)
@@ -33,7 +35,7 @@ module sd_standby_tb;
         .spi_mosi_o(rmosi), .spi_mosi_en_o(rme),
         .spi_ncs_en_o(cs_en), .sd_disable_o(disabled), .sd_clk_full_speed_o(fast),
         .nes_game_index_i(8'd0), .boot_receiver_ready_i(1'b1),
-        .nes_boot_complete_o(done), .boot_data_valid_o(valid)
+        .rom_crc32_o(rom_crc), .nes_boot_complete_o(done), .boot_data_valid_o(valid)
     );
 
     task send_byte(input [7:0] data);
@@ -96,14 +98,17 @@ module sd_standby_tb;
         end
         repeat (256) @(negedge clk);
         if (received !== last*512) $fatal(1,"Unexpected byte count %d",received);
+        // zlib.crc32 over header + PRG + CHR, excluding 496 padding bytes.
         repeat (2048) begin
+            if (rom_crc !== (corrupt ? 32'd0 : (chr ? 32'h1ecbc219 : 32'h2d4b30d0)))
+                $fatal(1,"Incorrect ROM ID %h",rom_crc);
             @(negedge clk);
             if (done !== !corrupt || disabled !== corrupt || valid !== 0)
                 $fatal(1,"done=%b disabled=%b valid=%b",done,disabled,valid);
             if (!corrupt && {fast,cs_en,sclk} !== 3'b101)
                 $fatal(1,"fast=%b cs_en=%b sclk=%b",fast,cs_en,sclk);
         end
-        $display("PASS chr=%d corrupt=%b bytes=%d",chr,corrupt,received);
+        $display("PASS chr=%d corrupt=%b bytes=%d crc=%h",chr,corrupt,received,rom_crc);
     endtask
 
     initial begin

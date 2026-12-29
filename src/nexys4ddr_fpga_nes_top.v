@@ -14,6 +14,7 @@ module nexys4ddr_fpga_nes_top
 
         input  wire        cpu_resetn_i,
         input  wire        btnc_i,
+        input  wire        btnu_i,
 
         input  wire        ps2_clk_i,
         input  wire        ps2_data_i,
@@ -246,6 +247,7 @@ module nexys4ddr_fpga_nes_top
             .prg_rom_addr_i     (prg_rom_addr_w     ),
             .prg_rom_rd_data_o  (prg_rom_rd_data_w  ),
 
+            .save_button_i      (btnu_i             ),
             .snapshot_switch_i  (sw_i[5]            ),
             .snapshot_debug_o   (snapshot_debug_w   ),
             .prg_ram_ext_o      (prg_ram_ext_w      ),

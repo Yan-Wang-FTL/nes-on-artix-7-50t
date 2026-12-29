@@ -20,7 +20,8 @@ module cartridge
         input  wire [14:0] prg_rom_addr_i,      // PRG ROM address
         output wire [ 7:0] prg_rom_rd_data_o,   // PRG ROM read data
 
-        input  wire        snapshot_switch_i, // SW5: request a frozen snapshot
+        input  wire        save_button_i,     // BTNU: run a local save trial
+        input  wire        snapshot_switch_i, // SW5: show next trial sequence
         output wire [ 7:0] snapshot_debug_o,  // SW6: snapshot diagnostics
         output wire        prg_ram_ext_o,       // Enable CPU RAM decode at $5000-$5FFF
         input  wire        prg_ram_mclk_i,      // PRG RAM clock
@@ -545,39 +546,21 @@ module cartridge
     wire snapshot_rst_w = mapper_rst_i;
     wire ready_w, frozen_w, snapshot_valid_w;
     wire [7:0] snapshot_data_w;
-    (* ASYNC_REG = "TRUE" *) reg [1:0] freeze_sync_r;
-    always @(posedge prg_ram_mclk_w) begin
-        if (snapshot_rst_w)
-            freeze_sync_r <= 0;
-        else
-            freeze_sync_r <= {freeze_sync_r[0], snapshot_switch_i};
-    end
-
-    // Temporary snapshot reader for board tests before the SD writer is in place.
-    // A single pass stops at 12 KiB. Count the last response, not the request.
-    reg [13:0] probe_addr_r;
-    reg [3:0] probe_sum_r;
-    reg probe_done_r, probe_write_r;
-    wire probe_read_w = frozen_w && probe_addr_r < 14'h3000;
-    always @(posedge prg_ram_mclk_w) begin
-        if (!frozen_w) begin
-            probe_addr_r <= 0;
-            probe_sum_r <= 0;
-            probe_done_r <= 0;
-            probe_write_r <= 0;
-        end else begin
-            if (main_write_w)
-                probe_write_r <= 1;
-            if (probe_read_w)
-                probe_addr_r <= probe_addr_r + 1'b1;
-            if (snapshot_valid_w) begin
-                probe_sum_r <= probe_sum_r + snapshot_data_w[7:4] + snapshot_data_w[3:0];
-                if (probe_addr_r == 14'h3000)
-                    probe_done_r <= 1;
-            end
-        end
-    end
-    assign snapshot_debug_o = {ready_w, frozen_w, probe_done_r, probe_write_r, probe_sum_r};
+    wire [7:0] save_slot_w, save_seq_w, trial_status_w, trial_seq_w;
+    wire save_allowed_w, save_bank_w, trial_freeze_w, trial_rd_w;
+    wire [13:0] trial_addr_w;
+    sd_save_trial trial (
+        .clk_i(sd_adjust_clk_i), .rst_i(sd_rst_i), .boot_i(nes_boot_complete_o),
+        .button_i(save_button_i), .allowed_i(save_allowed_w),
+        .first_b_i(save_bank_w), .first_seq_i(save_seq_w),
+        .slot_i(save_slot_w), .rom_crc_i(rom_crc32_o),
+        .ram_clk_i(prg_ram_mclk_w), .ram_rst_i(snapshot_rst_w),
+        .ram_ready_i(ready_w), .frozen_i(frozen_w),
+        .freeze_o(trial_freeze_w), .rd_o(trial_rd_w), .addr_o(trial_addr_w),
+        .q_i(snapshot_data_w), .q_valid_i(snapshot_valid_w),
+        .status_o(trial_status_w), .seq_o(trial_seq_w)
+    );
+    assign snapshot_debug_o = snapshot_switch_i ? trial_seq_w : trial_status_w;
 
     prg_ram_sync snapshot_sync (
         .clk_i(prg_ram_mclk_w),
@@ -588,11 +571,11 @@ module cartridge
         .scan_rd_o(scan_rd_w),
         .scan_addr_o(scan_addr_w),
         .scan_data_i(scan_data_w),
-        .freeze_i(freeze_sync_r[1]),
+        .freeze_i(trial_freeze_w),
         .ready_o(ready_w),
         .frozen_o(frozen_w),
-        .snapshot_rd_i(probe_read_w),
-        .snapshot_addr_i(probe_addr_r),
+        .snapshot_rd_i(trial_rd_w),
+        .snapshot_addr_i(trial_addr_w),
         .snapshot_data_o(snapshot_data_w),
         .snapshot_valid_o(snapshot_valid_w)
     );
@@ -669,6 +652,10 @@ module cartridge
             .nes_game_index_i        (nes_game_index_i        ),
             .nes_booting_o           (nes_booting_w           ),
             .skip_scan_i             (skip_scan_i             ),
+            .save_slot_o             (save_slot_w             ),
+            .save_seq_o              (save_seq_w              ),
+            .save_allowed_o          (save_allowed_w          ),
+            .save_bank_o             (save_bank_w             ),
             .save_plan_o             (save_plan_o             ),
             .save_debug_o            (save_debug_o            ),
             .rom_crc32_o             (rom_crc32_o             ),

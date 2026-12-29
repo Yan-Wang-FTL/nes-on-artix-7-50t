@@ -42,6 +42,7 @@
 #    "/src/cartridge/sd_block_writer.v"
 #    "/src/cartridge/sd_spi_bus.v"
 #    "/src/cartridge/sd_snapshot_stream.v"
+#    "/src/cartridge/sd_save_trial.v"
 #    "/src/cartridge/sd_save_crc32.v"
 #    "/src/cartridge/sd_save_layout.v"
 #    "/src/cartridge/sd_save_reader.v"
@@ -113,6 +114,7 @@ proc checkRequiredFiles {origin_dir} {
  "[file normalize "$origin_dir/src/cartridge/sd_block_writer.v"]"\
  "[file normalize "$origin_dir/src/cartridge/sd_spi_bus.v"]"\
  "[file normalize "$origin_dir/src/cartridge/sd_snapshot_stream.v"]"\
+ "[file normalize "$origin_dir/src/cartridge/sd_save_trial.v"]"\
  "[file normalize "$origin_dir/src/cartridge/sd_save_crc32.v"]"\
  "[file normalize "$origin_dir/src/cartridge/sd_save_layout.v"]"\
  "[file normalize "$origin_dir/src/cartridge/sd_save_reader.v"]"\
@@ -310,6 +312,7 @@ set files [list \
  [file normalize "${origin_dir}/src/cartridge/sd_block_writer.v"]\
  [file normalize "${origin_dir}/src/cartridge/sd_spi_bus.v"]\
  [file normalize "${origin_dir}/src/cartridge/sd_snapshot_stream.v"]\
+ [file normalize "${origin_dir}/src/cartridge/sd_save_trial.v"]\
  [file normalize "${origin_dir}/src/cartridge/sd_save_crc32.v"]\
  [file normalize "${origin_dir}/src/cartridge/sd_save_layout.v"]\
  [file normalize "${origin_dir}/src/cartridge/sd_save_reader.v"]\

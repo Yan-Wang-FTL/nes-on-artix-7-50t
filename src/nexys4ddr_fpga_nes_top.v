@@ -116,6 +116,7 @@ module nexys4ddr_fpga_nes_top
     wire [ 7:0] prg_rom_rd_data_w;
 
     // Cartridge PRG RAM interface
+    wire [7:0]  snapshot_debug_w;
     wire        prg_ram_ext_w;
     wire        prg_ram_mclk_w;
     wire        prg_ram_wr_w;
@@ -172,6 +173,7 @@ module nexys4ddr_fpga_nes_top
     assign led_o[   6]        = ~sd_disable_o;
     assign led_o[   7]        = nes_boot_complete_w;
     assign led_o[15:8]        = (~sys_main_arstn_w) ? nes_game_index_w :
+                                (sw_i[6]) ? snapshot_debug_w :
                                 (sw_i[4]) ? input_debug_w : // SW4 selects diagnostics
                                 (devices_led_sel_w) ? device_2_input_w : device_1_input_w;
 
@@ -237,6 +239,8 @@ module nexys4ddr_fpga_nes_top
             .prg_rom_addr_i     (prg_rom_addr_w     ),
             .prg_rom_rd_data_o  (prg_rom_rd_data_w  ),
 
+            .snapshot_switch_i  (sw_i[5]            ),
+            .snapshot_debug_o   (snapshot_debug_w   ),
             .prg_ram_ext_o      (prg_ram_ext_w      ),
             .prg_ram_mclk_i     (prg_ram_mclk_w     ),
             .prg_ram_wr_i       (prg_ram_wr_w       ),

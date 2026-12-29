@@ -20,6 +20,8 @@ module cartridge
         input  wire [14:0] prg_rom_addr_i,      // PRG ROM address
         output wire [ 7:0] prg_rom_rd_data_o,   // PRG ROM read data
 
+        input  wire        snapshot_switch_i, // SW5: request a frozen snapshot
+        output wire [ 7:0] snapshot_debug_o,  // SW6: snapshot diagnostics
         output wire        prg_ram_ext_o,       // Enable CPU RAM decode at $5000-$5FFF
         input  wire        prg_ram_mclk_i,      // PRG RAM clock
         input  wire        prg_ram_wr_i,        // PRG RAM write enable
@@ -510,7 +512,10 @@ module cartridge
     assign chr_mem_rd_data_w = chr_bank_data_w[chr_bank_sel_r];
     
     
-    // The mapper mask exposes 16 KiB. Port B is reserved for snapshot resync.
+    // The mapper mask exposes 16 KiB. Port B reads it for resync.
+    wire        scan_rd_w;
+    wire [13:0] scan_addr_w;
+    wire [7:0]  scan_data_w;
     dual_port_prg_ram
         #(
             .INIT_VAL                (`MEM_INIT_VAL           ),
@@ -524,11 +529,67 @@ module cartridge
             .wra_i                   (prg_ram_wr_w            ),
             .dina_i                  (prg_ram_wr_data_w       ),
             .douta_o                 (prg_ram_rd_data_w       ),
-            .addrb_i                 (14'd0                   ),
-            .rdb_i                   (1'b0                    ),
-            .doutb_o                 (                        )
+            .addrb_i                 (scan_addr_w            ),
+            .rdb_i                   (scan_rd_w              ),
+            .doutb_o                 (scan_data_w            )
         );
 
+    // Match the effective Port A write, including read priority.
+    wire main_write_w = prg_ram_wr_w && !prg_ram_rd_w;
+    wire snapshot_rst_w = mapper_rst_i || !mapper_199_w;
+    wire ready_w, frozen_w, snapshot_valid_w;
+    wire [7:0] snapshot_data_w;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] freeze_sync_r;
+    always @(posedge prg_ram_mclk_w) begin
+        if (snapshot_rst_w)
+            freeze_sync_r <= 0;
+        else
+            freeze_sync_r <= {freeze_sync_r[0], snapshot_switch_i};
+    end
+
+    // Temporary snapshot reader for board tests before the SD writer is in place.
+    // A single pass stops at 12 KiB. Count the last response, not the request.
+    reg [13:0] probe_addr_r;
+    reg [3:0] probe_sum_r;
+    reg probe_done_r, probe_write_r;
+    wire probe_read_w = frozen_w && probe_addr_r < 14'h3000;
+    always @(posedge prg_ram_mclk_w) begin
+        if (!frozen_w) begin
+            probe_addr_r <= 0;
+            probe_sum_r <= 0;
+            probe_done_r <= 0;
+            probe_write_r <= 0;
+        end else begin
+            if (main_write_w)
+                probe_write_r <= 1;
+            if (probe_read_w)
+                probe_addr_r <= probe_addr_r + 1'b1;
+            if (snapshot_valid_w) begin
+                probe_sum_r <= probe_sum_r + snapshot_data_w[7:4] + snapshot_data_w[3:0];
+                if (probe_addr_r == 14'h3000)
+                    probe_done_r <= 1;
+            end
+        end
+    end
+    assign snapshot_debug_o = {ready_w, frozen_w, probe_done_r, probe_write_r, probe_sum_r};
+
+    prg_ram_sync snapshot_sync (
+        .clk_i(prg_ram_mclk_w),
+        .rst_i(snapshot_rst_w),
+        .main_wr_i(main_write_w),
+        .main_addr_i(prg_ram_addr_w[13:0]),
+        .main_data_i(prg_ram_wr_data_w),
+        .scan_rd_o(scan_rd_w),
+        .scan_addr_o(scan_addr_w),
+        .scan_data_i(scan_data_w),
+        .freeze_i(freeze_sync_r[1]),
+        .ready_o(ready_w),
+        .frozen_o(frozen_w),
+        .snapshot_rd_i(probe_read_w),
+        .snapshot_addr_i(probe_addr_r),
+        .snapshot_data_o(snapshot_data_w),
+        .snapshot_valid_o(snapshot_valid_w)
+    );
 
     // DDR controller and interface for PRG ROM
     ddr2_user_interface

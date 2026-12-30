@@ -67,6 +67,8 @@ module sd_block_writer_tb;
             start = 1; lba = 32'h1234abcd;
             @(negedge clk);
             start = 0; lba = 0;
+            if (busy !== 1) $fatal(1, "Writer did not accept start");
+            @(negedge clk); // CS is registered after the bus mux.
             if (busy !== 1 || cs !== 0) $fatal(1, "Start not accepted");
             if (mode == 1)
                 repeat (8) exchange('hff, 0, 0);

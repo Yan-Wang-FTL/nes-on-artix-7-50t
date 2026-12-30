@@ -160,7 +160,20 @@ module sdspi_controller
 
     // SPI PHY signals
     wire        phy_is_idle_w;
-    wire        phy_gets_miso_w;
+    // Match the output register and the falling-edge MISO capture.
+    // Exclude command bits when the response window opens.
+    wire        phy_sample_w;
+    reg [1:0]   rx_valid_r;
+    wire        phy_gets_miso_w = rx_valid_r[1];
+    always @(posedge clk_i) begin
+        if (rst_i || state_next_r == IDLE)
+            rx_valid_r <= 2'b00;
+        else
+            rx_valid_r <= {rx_valid_r[0], phy_sample_w &&
+                (state_next_r == RECEIVING_RESPONSE || state_next_r == CHECK_RESPONSE ||
+                 state_next_r == RECEIVING_TOKEN || state_next_r == CHECK_TOKEN ||
+                 state_next_r == RECEIVING_DATA)};
+    end
     wire        phy_sets_mosi_w;
     wire        phy_start_transferring_w;
     wire        phy_stop_transferring_w;
@@ -554,7 +567,7 @@ module sdspi_controller
             .phy_ncs_enable_i        (phy_ncs_enable_i        ),
             .phy_is_idle_o           (phy_is_idle_w           ),
             .phy_sets_mosi_o         (phy_sets_mosi_w         ),
-            .phy_gets_miso_o         (phy_gets_miso_w         )
+            .phy_gets_miso_o         (phy_sample_w            )
         );
 
 

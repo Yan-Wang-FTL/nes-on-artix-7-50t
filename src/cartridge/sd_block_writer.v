@@ -39,7 +39,9 @@ module sd_block_writer #(
     reg active_r, byte_done_r;
     reg [2:0] bit_r;
     reg [7:0] tx_r, rx_r;
-    wire slot_w = !active_r && !byte_done_r;
+    // Drain the registered pin pipeline before inspecting the final bit.
+    reg [1:0] rx_valid_r, last_r;
+    wire slot_w = !active_r && !(|last_r) && !byte_done_r;
     assign busy_o = state_r != IDLE;
     assign ready_o = !rst_i && state_r == PAYLOAD && slot_w;
     wire launch_w = slot_w && state_r != IDLE && state_r != RELEASE &&
@@ -77,8 +79,14 @@ module sd_block_writer #(
             active_r <= 0;
             byte_done_r <= 0;
             bit_r <= 0;
+            rx_valid_r <= 0;
+            last_r <= 0;
         end else begin
-            byte_done_r <= 0;
+            rx_valid_r <= {rx_valid_r[0], sample_w};
+            last_r <= {last_r[0], sample_w && bit_r == 0};
+            byte_done_r <= last_r[1];
+            if (rx_valid_r[1])
+                rx_r <= {rx_r[6:0], spi_miso_i};
             if (launch_w) begin
                 tx_r <= next_byte_r;
                 active_r <= 1;
@@ -89,12 +97,8 @@ module sd_block_writer #(
                     spi_mosi_o <= tx_r[7];
                     tx_r <= {tx_r[6:0], 1'b1};
                 end else begin
-                    rx_r <= {rx_r[6:0], spi_miso_i};
                     bit_r <= bit_r - 1'b1;
-                    if (bit_r == 0) begin
-                        active_r <= 0;
-                        byte_done_r <= 1;
-                    end
+                    if (bit_r == 0) active_r <= 0;
                 end
             end else if (state_r == RELEASE)
                 spi_mosi_o <= 1;

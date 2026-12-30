@@ -15,7 +15,15 @@ module sd_standby_tb;
         else if (valid) received <= received + 1;
 
     wire rclk, rcs, rmosi, rme, cs, mosi, ce, me, busy;
+    wire reader_miso;
+    reg [4:0] prev_reader;
+    reg prev_done;
+    always @(posedge clk) begin
+        prev_reader <= {rclk,rcs,cs_en,rmosi,rme};
+        prev_done <= done;
+    end
     sd_spi_bus bus (
+        .reader_miso_o(reader_miso),
         .clk_i(clk), .rst_i(rst), .boot_complete_i(done),
         .reader_clk_i(rclk), .reader_ncs_i(rcs), .reader_ncs_en_i(cs_en),
         .reader_mosi_i(rmosi), .reader_mosi_en_i(rme),
@@ -28,9 +36,9 @@ module sd_standby_tb;
         if (done && !rst) $fatal(1,"Unexpected SPI edge after handoff");
     always @(negedge clk) if (!rst) begin
         if (!done && rom_crc !== 0) $fatal(1,"Early ROM ID");
-        if (!done && {sclk,cs,ce,mosi,me} !== {rclk,rcs,cs_en,rmosi,rme})
+        if (!prev_done && {sclk,cs,ce,mosi,me} !== prev_reader)
             $fatal(1,"Reader signals changed before handoff");
-        if (done && {rclk,cs_en,sclk,cs,ce,mosi,me,busy} !== 8'b10111110)
+        if (prev_done && {rclk,cs_en,sclk,cs,ce,mosi,me,busy} !== 8'b10111110)
             $fatal(1,"Unsafe handoff or unexpected writer activity");
     end
 
@@ -62,7 +70,7 @@ module sd_standby_tb;
     nes_boot_controller dut (
         .stage_wr_o(stage), .stage_addr_o(sa), .stage_data_o(sd),
         .copy_req_o(cp), .clear_req_o(zero), .ram_done_i(ack),
-        .clk_i(clk), .rst_i(rst), .spi_miso_i(miso), .spi_clk_o(rclk), .spi_ncs_o(rcs),
+        .clk_i(clk), .rst_i(rst), .spi_miso_i(reader_miso), .spi_clk_o(rclk), .spi_ncs_o(rcs),
         .spi_mosi_o(rmosi), .spi_mosi_en_o(rme),
         .spi_ncs_en_o(cs_en), .sd_disable_o(disabled), .sd_clk_full_speed_o(fast),
         .skip_scan_i(skip), .save_allowed_o(allowed), .save_plan_o(plan), .save_debug_o(debug), .nes_game_index_i(switches), .boot_receiver_ready_i(1'b1),
@@ -72,7 +80,7 @@ module sd_standby_tb;
     task send_byte(input [7:0] data);
         for (integer n = 7; n >= 0; n = n - 1) begin
             @(negedge sclk);
-            miso <= data[n];
+            miso <= #14 data[n];
         end
     endtask
 
@@ -83,7 +91,11 @@ module sd_standby_tb;
             send_byte(data[n*8-1 -: 8]);
         @(negedge sclk);
         miso <= 1;
-        wait (`SPI.state_r == `SPI.CHECK_RESPONSE);
+        // Count a full idle byte on the pins, independent of the RX pipeline.
+        if (`SPI.sd_cmd_data_i[39:32] == 8'h51)
+            repeat (7) @(negedge sclk);
+        else
+            wait (`SPI.state_r == `SPI.CHECK_RESPONSE);
     endtask
 
     task send_payload(input integer i, input integer mode, input bit replay);
@@ -97,8 +109,6 @@ module sd_standby_tb;
             if (`SPI.sd_cmd_data_i !== {8'h51,lba} || done || plan !== 0)
                 $fatal(1,"Wrong payload address or premature selection");
             reply(0,1);
-            wait (`SPI.state_r == `SPI.RECEIVING_TOKEN);
-            repeat (6) @(negedge sclk);
             send_byte(8'hfe);
             crc=0;
             for (j=0; j<512; j=j+1) begin
@@ -142,8 +152,6 @@ module sd_standby_tb;
         last = 32 + 16*chr;
         for (i = 0; i <= last; i = i + 1) begin
             reply(0,1);
-            wait (`SPI.state_r == `SPI.RECEIVING_TOKEN);
-            repeat (6) @(negedge sclk);
             send_byte(8'hfe);
             crc = 0;
             for (j = 0; j < 512; j = j + 1) begin
@@ -181,8 +189,6 @@ module sd_standby_tb;
             if (`SPI.sd_cmd_data_i !== {8'h51,lba} || done)
                 $fatal(1,"Bad save command %h",`SPI.sd_cmd_data_i);
             reply(0,1);
-            wait (`SPI.state_r == `SPI.RECEIVING_TOKEN);
-            repeat (6) @(negedge sclk);
             send_byte(8'hfe);
             crc = 0;
             for (j=0; j<512; j=j+1) begin

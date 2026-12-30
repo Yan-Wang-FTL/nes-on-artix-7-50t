@@ -629,7 +629,9 @@ module cartridge
     wire reader_clk_w, reader_ncs_w, reader_ncs_en_w;
     wire reader_mosi_w, reader_mosi_en_w;
 
+    wire reader_miso_w;
     sd_spi_bus sd_spi_bus (
+        .reader_miso_o(reader_miso_w),
         .clk_i(sd_adjust_clk_i), .rst_i(sd_rst_i),
         .boot_complete_i(nes_boot_complete_o),
         .reader_clk_i(reader_clk_w), .reader_ncs_i(reader_ncs_w),
@@ -655,7 +657,7 @@ module cartridge
             .spi_ncs_en_o            (reader_ncs_en_w         ),
             .spi_mosi_o              (reader_mosi_w           ),
             .spi_mosi_en_o           (reader_mosi_en_w        ),
-            .spi_miso_i              (spi_miso_i              ),
+            .spi_miso_i              (reader_miso_w           ),
 
             .sd_disable_o            (sd_disable_o            ),
             .sd_clk_full_speed_o     (sd_clk_full_speed_o     ),

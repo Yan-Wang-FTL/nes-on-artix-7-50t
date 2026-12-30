@@ -23,6 +23,10 @@ module nes_boot_controller
 
         input  wire [ 7:0] nes_game_index_i,      // Game slot on the SD card
         output wire        nes_booting_o,         // Loading the game from the SD card
+        output wire        stage_wr_o, copy_req_o, clear_req_o,
+        output wire [13:0] stage_addr_o,
+        output wire [7:0]  stage_data_o,
+        input  wire        ram_done_i,
         input  wire        skip_scan_i,          // Diagnostic bypass sampled before the first ROM read
         output wire [7:0]  save_slot_o, save_seq_o,
         output wire        save_allowed_o, save_bank_o,
@@ -290,17 +294,41 @@ module nes_boot_controller
     assign save_slot_o = nes_game_index_r;
     assign save_seq_o = next_seq_w;
     wire writable_w;
-    assign save_allowed_o = writable_w && !skip_r;
+    wire stage_error_w;
+    wire inspected_w = skip_r ? rom_loaded_r : reader_done_w;
+    // Only one request goes high. Hold it through the entire boot session.
+    reg copy_r, clear_r;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] ack_r;
+    always @(posedge clk_i) begin
+        if (rst_i) begin
+            copy_r <= 0;
+            clear_r <= 0;
+            ack_r <= 0;
+        end else begin
+            ack_r <= {ack_r[0],ram_done_i};
+            if (inspected_w) begin
+                copy_r <= !skip_r && restore_valid_w && !stage_error_w;
+                clear_r <= skip_r || !restore_valid_w || stage_error_w;
+            end
+        end
+    end
+    assign copy_req_o = copy_r;
+    assign clear_req_o = clear_r;
+    assign stage_data_o = sd_data_byte_w;
+    wire scan_done_w = inspected_w && ack_r[1];
+    assign save_allowed_o = scan_done_w && writable_w && !skip_r;
     assign save_bank_o = target_b_w;
-    assign save_plan_o = {restore_valid_w, restore_b_w, target_valid_w,
+    assign save_plan_o = (!scan_done_w || stage_error_w) ? 8'h00 : {restore_valid_w, restore_b_w, target_valid_w,
                           target_b_w, next_seq_w[3:0]};
-    wire scan_done_w = skip_r ? rom_loaded_r : reader_done_w;
+
 
     // 4x: waiting for SD/DDR. 5x: ROM FSM. 6x/7x: A/B. 81: bypass.
     wire [7:0] boot_phase_w = (state_r == WAITING_SD_DDR2_READY) ?
         {4'h4, sd_clk_full_speed_o, sd_is_idle_w, boot_receiver_ready_i, sd_disable_o} :
         {4'h5, state_r};
     assign save_debug_o = !rom_loaded_r ? boot_phase_w :
+                          stage_error_w ? 8'h82 :
+                          (inspected_w && !scan_done_w) ? 8'h83 :
                           skip_r ? 8'h81 : reader_debug_w;
     assign nes_booting_w           = ~scan_done_w;
 
@@ -450,7 +478,8 @@ module nes_boot_controller
     // Keep the reader on the bus and the NES in reset until both reads finish.
     wire [31:0] save_block_w;
     wire save_start_w;
-    sd_save_reader save_reader (
+    sd_save_reader #(.STAGE_SELECTED(1)) save_reader (
+        .stage_wr_o(stage_wr_o), .stage_addr_o(stage_addr_o), .stage_error_o(stage_error_w),
         .clk_i(clk_i), .rst_i(rst_i), .rom_loaded_i(rom_loaded_r && !skip_r),
         .slot_i(nes_game_index_r), .rom_crc_i(image_crc_w),
         .idle_i(sd_is_idle_w), .result_ok_i(sd_cmd_result_is_ok_w),

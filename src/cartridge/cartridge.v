@@ -21,7 +21,6 @@ module cartridge
         output wire [ 7:0] prg_rom_rd_data_o,   // PRG ROM read data
 
         input  wire        save_button_i,     // BTNU: request a save
-        input  wire        save_enable_i,     // SW5: arm after boot
         input  wire        card_present_i,
         output wire [ 7:0] snapshot_debug_o,  // SW6: snapshot diagnostics
         output wire        prg_ram_ext_o,       // Enable CPU RAM decode at $5000-$5FFF
@@ -522,6 +521,9 @@ module cartridge
     wire        scan_rd_w;
     wire [13:0] scan_addr_w;
     wire [7:0]  scan_data_w;
+    wire stage_wr_w, copy_req_w, clear_req_w, ram_done_w, init_wr_w;
+    wire [13:0] stage_addr_w, init_addr_w;
+    wire [7:0] stage_data_w, init_data_w;
     dual_port_prg_ram
         #(
             .INIT_VAL                (`MEM_INIT_VAL           ),
@@ -530,10 +532,10 @@ module cartridge
         prg_ram
         (
             .clk_i                   (prg_ram_mclk_w          ),
-            .addra_i                 (prg_ram_addr_w[13:0]    ),
-            .rda_i                   (prg_ram_rd_w            ),
-            .wra_i                   (prg_ram_wr_w            ),
-            .dina_i                  (prg_ram_wr_data_w       ),
+            .addra_i                 (init_wr_w ? init_addr_w : prg_ram_addr_w[13:0]),
+            .rda_i                   (!mapper_rst_i && prg_ram_rd_w),
+            .wra_i                   (init_wr_w || (!mapper_rst_i && prg_ram_wr_w)),
+            .dina_i                  (init_wr_w ? init_data_w : prg_ram_wr_data_w),
             .douta_o                 (prg_ram_rd_data_w       ),
             .addrb_i                 (scan_addr_w            ),
             .rdb_i                   (scan_rd_w              ),
@@ -555,7 +557,7 @@ module cartridge
     wire [13:0] save_addr_w;
     sd_save_controller save_control (
         .clk_i(sd_adjust_clk_i), .rst_i(sd_rst_i), .boot_i(nes_boot_complete_o),
-        .button_i(save_button_i), .enable_i(save_enable_i), .present_i(card_present_i),
+        .button_i(save_button_i), .present_i(card_present_i),
         .first_b_i(save_bank_w), .first_seq_i(save_seq_w),
         .allowed_i(save_allowed_w), .slot_i(save_slot_w), .rom_crc_i(rom_crc32_o),
         .ram_clk_i(prg_ram_mclk_w), .ram_rst_i(snapshot_rst_w),
@@ -568,6 +570,10 @@ module cartridge
     );
 
     prg_ram_sync snapshot_sync (
+        .stage_clk_i(sd_adjust_clk_i), .boot_rst_i(sd_rst_i),
+        .stage_wr_i(stage_wr_w), .stage_addr_i(stage_addr_w), .stage_data_i(stage_data_w),
+        .copy_req_i(copy_req_w), .clear_req_i(clear_req_w), .ram_done_o(ram_done_w),
+        .init_wr_o(init_wr_w), .init_addr_o(init_addr_w), .init_data_o(init_data_w),
         .clk_i(prg_ram_mclk_w),
         .rst_i(snapshot_rst_w),
         .main_wr_i(main_write_w),
@@ -657,6 +663,8 @@ module cartridge
 
             .nes_game_index_i        (nes_game_index_i        ),
             .nes_booting_o           (nes_booting_w           ),
+            .stage_wr_o(stage_wr_w), .stage_addr_o(stage_addr_w), .stage_data_o(stage_data_w),
+            .copy_req_o(copy_req_w), .clear_req_o(clear_req_w), .ram_done_i(ram_done_w),
             .skip_scan_i             (skip_scan_i             ),
             .save_slot_o             (save_slot_w             ),
             .save_seq_o              (save_seq_w),

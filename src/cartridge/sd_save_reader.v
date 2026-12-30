@@ -1,7 +1,12 @@
 // MIT License. See LICENSE for details.
-// Verify each matching save in one pass. No RAM writes or physical SD writes.
+// Verify both saves, then optionally stage the selected payload in shadow RAM.
 // A transport error invalidates the scan. A CRC32 mismatch invalidates one copy.
-module sd_save_reader (
+module sd_save_reader #(
+    parameter STAGE_SELECTED = 0
+) (
+    output wire stage_wr_o,
+    output wire [13:0] stage_addr_o,
+    output reg stage_error_o,
     input wire clk_i, rst_i, rom_loaded_i,
     input wire [7:0] slot_i,
     input wire [31:0] rom_crc_i,
@@ -18,7 +23,7 @@ module sd_save_reader (
     output wire [7:0] next_seq_o
 );
     localparam [2:0] WAIT_ROM=0, REQUEST=1, WAIT_BUSY=2, RECEIVE=3,
-                     APPEND=4, VERIFY=5, ADVANCE=6;
+                     APPEND=4, VERIFY=5, ADVANCE=6, SELECT_BANK=7;
     reg [2:0] state_r;
     reg bank_r, payload_r, magic_r, match_r, saw_byte_r;
     reg [4:0] sector_r;
@@ -34,10 +39,12 @@ module sd_save_reader (
     reg [9:0] seen_r;
     wire conflict_w;
     wire [31:0] base_w = bank_r ? b_data_w : a_data_w;
-    wire scan_ok_w = done_o && (&read_ok_r);
+    reg scanned_r, staging_r;
+    reg [31:0] payload_crc_a_r, payload_crc_b_r;
+    wire scan_ok_w = scanned_r && (&read_ok_r);
     // Preserve unknown records, including records for another ROM.
     // A damaged payload can be replaced only with a verified fallback.
-    assign writable_o = target_valid_o && ((&blank_r) ||
+    assign writable_o = done_o && !stage_error_o && target_valid_o && ((&blank_r) ||
                         (restore_valid_o && (blank_r[target_b_o] || matching_r[target_b_o])));
     sd_save_layout layout_addr (
         .slot_i(slot_i), .scan_ok_i(scan_ok_w),
@@ -55,10 +62,12 @@ module sd_save_reader (
     assign start_o = state_r == REQUEST && idle_i && !done_o;
     wire receive_w = state_r == RECEIVE && byte_valid_i;
     wire append_w = state_r == APPEND;
+    assign stage_wr_o = staging_r && receive_w && seen_r < 512;
+    assign stage_addr_o = {sector_r,seen_r[8:0]};
     // Clear once per bank. The eight header bytes follow the payload in
     // the CRC input stream, even though the commit sector was read first.
     sd_save_crc32 save_crc (
-        .clk_i(clk_i), .rst_i(rst_i), .clear_i(start_o && !payload_r),
+        .clk_i(clk_i), .rst_i(rst_i), .clear_i(start_o && (!payload_r || (staging_r && sector_r == 0))),
         .valid_i((receive_w && payload_r) || append_w),
         .data_i(append_w ? metadata_r[7:0] : byte_i), .crc_o(crc_w)
     );
@@ -77,6 +86,11 @@ module sd_save_reader (
             sector_r <= 0;
             tail_r <= 0;
             done_o <= 0;
+            staging_r <= 0;
+            scanned_r <= 0;
+            stage_error_o <= 0;
+            payload_crc_a_r <= 0;
+            payload_crc_b_r <= 0;
             read_ok_r <= 0;
             blank_r <= 0;
             matching_r <= 0;
@@ -134,8 +148,13 @@ module sd_save_reader (
                     // Sample CMD17 status on the first idle cycle.
                     if (idle_i) begin
                         if (!result_ok_i || seen_r != 512) begin
-                            read_ok_r[bank_r] <= 0;
-                            state_r <= ADVANCE;
+                            if (staging_r) begin
+                                stage_error_o <= 1;
+                                done_o <= 1;
+                            end else begin
+                                read_ok_r[bank_r] <= 0;
+                                state_r <= ADVANCE;
+                            end
                         end else if (!payload_r) begin
                             read_ok_r[bank_r] <= 1;
                             has_magic_r[bank_r] <= magic_r;
@@ -147,8 +166,17 @@ module sd_save_reader (
                                 state_r <= REQUEST;
                             end else state_r <= ADVANCE;
                         end else if (sector_r == 23) begin
-                            tail_r <= 0;
-                            state_r <= APPEND;
+                            // Compare the second read with the verified payload
+                            // before appending the metadata to the first-pass CRC.
+                            if (staging_r) begin
+                                stage_error_o <= crc_w != (bank_r ? payload_crc_b_r : payload_crc_a_r);
+                                done_o <= 1;
+                            end else begin
+                                if (bank_r) payload_crc_b_r <= crc_w;
+                                else payload_crc_a_r <= crc_w;
+                                tail_r <= 0;
+                                state_r <= APPEND;
+                            end
                         end else begin
                             sector_r <= sector_r + 1'b1;
                             state_r <= REQUEST;
@@ -166,11 +194,23 @@ module sd_save_reader (
                 end
                 ADVANCE: begin
                     payload_r <= 0;
-                    if (bank_r) done_o <= 1;
+                    if (bank_r) begin
+                        scanned_r <= 1;
+                        state_r <= SELECT_BANK;
+                    end
                     else begin
                         bank_r <= 1;
                         state_r <= REQUEST;
                     end
+                end
+                SELECT_BANK: begin
+                    if (STAGE_SELECTED && restore_valid_o) begin
+                        staging_r <= 1;
+                        payload_r <= 1;
+                        bank_r <= restore_b_o;
+                        sector_r <= 0;
+                        state_r <= REQUEST;
+                    end else done_o <= 1;
                 end
                 default: state_r <= WAIT_ROM;
             endcase

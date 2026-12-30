@@ -16,6 +16,8 @@ module prg_ram_sync_tb;
         .douta_o(), .addrb_i(scan_addr), .rdb_i(scan_rd), .doutb_o(scan_data)
     );
     prg_ram_sync dut (
+        .stage_clk_i(clk), .stage_wr_i(1'b0), .stage_addr_i(14'd0), .stage_data_i(8'd0),
+        .boot_rst_i(rst), .copy_req_i(1'b0), .clear_req_i(1'b0),
         .clk_i(clk), .rst_i(rst), .main_wr_i(wr), .main_addr_i(addr),
         .main_data_i(data), .scan_rd_o(scan_rd), .scan_addr_o(scan_addr),
         .scan_data_i(scan_data), .freeze_i(freeze), .ready_o(ready),

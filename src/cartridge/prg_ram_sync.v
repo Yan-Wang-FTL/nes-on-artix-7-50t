@@ -1,8 +1,16 @@
 // MIT License. See LICENSE for details.
 // Snapshot and resynchronize the first 12 KiB of physical cartridge RAM.
-// All ports are synchronous to the PRG RAM clock. A write accepted on the
+// Runtime ports use the PRG RAM clock. A write accepted on the
 // freeze request edge is included in the snapshot. Hold request until done.
 module prg_ram_sync (
+    input  wire        stage_clk_i, stage_wr_i, boot_rst_i,
+    input  wire [13:0] stage_addr_i,
+    input  wire [7:0]  stage_data_i,
+    input  wire        copy_req_i, clear_req_i,
+    output reg         ram_done_o,
+    output wire        init_wr_o,
+    output wire [13:0] init_addr_o,
+    output wire [7:0]  init_data_o,
     input  wire        clk_i,
     input  wire        rst_i,
     input  wire        main_wr_i,
@@ -36,14 +44,47 @@ module prg_ram_sync (
     // the CPU writes another byte: the pending copy did not reach RAM.
     wire copy_w = state_r == RESYNC_WRITE && !main_wr_i;
     wire mirror_w = main_wr_i && main_addr_i <= LAST;
+    // The mapper reset stays asserted throughout initialization. Only a full
+    // SD reset restarts the copy. A CPU-only reset preserves live PRG RAM.
+    (* ASYNC_REG = "TRUE" *) reg [1:0] copy_r, clear_r;
+    always @(posedge clk_i or posedge boot_rst_i) begin
+        if (boot_rst_i) begin
+            copy_r <= 0;
+            clear_r <= 0;
+        end else begin
+            copy_r <= {copy_r[0],copy_req_i};
+            clear_r <= {clear_r[0],clear_req_i};
+        end
+    end
+    reg [13:0] init_addr_r;
+    reg pending_r;
+    wire init_active_w = (copy_r[1] || clear_r[1]) && !ram_done_o;
+    wire init_rd_w = init_active_w && copy_r[1] && !pending_r;
+    assign init_wr_o = init_active_w && (clear_r[1] || (pending_r && snapshot_valid_o));
+    assign init_addr_o = init_addr_r;
+    assign init_data_o = copy_r[1] ? snapshot_data_o : 8'd0;
+    always @(posedge clk_i) begin
+        if (!copy_r[1] && !clear_r[1]) begin
+            ram_done_o <= 0;
+            pending_r <= 0;
+            init_addr_r <= 0;
+        end else if (init_wr_o) begin
+            pending_r <= 0;
+            if (init_addr_r == LAST) ram_done_o <= 1;
+            else init_addr_r <= init_addr_r + 1'b1;
+        end else if (init_rd_w) pending_r <= 1;
+    end
+
     shadow_prg_ram shadow (
+        .stage_clk_i(stage_clk_i), .stage_wr_i(stage_wr_i),
+        .stage_addr_i(stage_addr_i), .stage_data_i(stage_data_i),
         .clk_i(clk_i),
-        .frozen_i(frozen_o),
+        .frozen_i(frozen_o || init_active_w),
         .wr_i(!rst_i && (mirror_w || copy_w)),
         .wr_addr_i(copy_w ? addr_r : main_addr_i),
         .wr_data_i(copy_w ? scan_data_i : main_data_i),
-        .rd_i(snapshot_rd_i),
-        .rd_addr_i(snapshot_addr_i),
+        .rd_i(init_rd_w || (frozen_o && snapshot_rd_i)),
+        .rd_addr_i(init_active_w ? init_addr_r : snapshot_addr_i),
         .rd_data_o(snapshot_data_o),
         .rd_valid_o(snapshot_valid_o)
     );

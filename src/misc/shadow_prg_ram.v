@@ -1,8 +1,11 @@
 // MIT License. See LICENSE for details.
 // One 12 KiB snapshot, in mapper-translated PRG RAM address order.
-// All inputs must be synchronous to clk_i. The controller owns initialization
-// and must finish mirroring or resync before taking a snapshot.
+// The SD port writes only during boot while the runtime port is idle.
+// Finish resynchronizing before taking the next snapshot.
 module shadow_prg_ram (
+    input  wire        stage_clk_i, stage_wr_i,
+    input  wire [13:0] stage_addr_i,
+    input  wire [7:0]  stage_data_i,
     input  wire        clk_i,
     input  wire        frozen_i,
     input  wire        wr_i,
@@ -34,6 +37,11 @@ module shadow_prg_ram (
         for (i = 0; i < 6; i = i + 1) begin : banks
             (* ram_style = "block" *) reg [7:0] mem [0:2047];
             reg [7:0] dout_r;
+            // Independent write-only BRAM port. No clock multiplexing.
+            always @(posedge stage_clk_i) begin
+                if (stage_wr_i && stage_addr_i[13:11] == i)
+                    mem[stage_addr_i[10:0]] <= stage_data_i;
+            end
             always @(posedge clk_i) begin
                 if (bank_w == i) begin
                     if (write_w)

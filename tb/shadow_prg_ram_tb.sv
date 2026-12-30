@@ -13,6 +13,7 @@ module shadow_prg_ram_tb;
     reg expect_valid;
 
     shadow_prg_ram dut (
+        .stage_clk_i(clk), .stage_wr_i(1'b0), .stage_addr_i(14'd0), .stage_data_i(8'd0),
         .clk_i(clk), .frozen_i(frozen), .wr_i(wr),
         .wr_addr_i(wa), .wr_data_i(wd), .rd_i(rd),
         .rd_addr_i(ra), .rd_data_o(q), .rd_valid_o(valid)

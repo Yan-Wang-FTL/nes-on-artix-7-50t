@@ -24,13 +24,15 @@ module sd_save_controller_tb;
     endfunction
     always @(posedge ram) if (scan) main_q <= pattern(scan_addr);
     prg_ram_sync sync (
+        .stage_clk_i(clk), .stage_wr_i(1'b0), .stage_addr_i(14'd0), .stage_data_i(8'd0),
+        .boot_rst_i(rst), .copy_req_i(1'b0), .clear_req_i(1'b0),
         .clk_i(ram), .rst_i(rst), .main_wr_i(frozen || inject), .main_addr_i(14'h123),
         .main_data_i(frozen ? 8'hee : sample), .scan_rd_o(scan), .scan_addr_o(scan_addr),
         .scan_data_i(main_q), .ready_o(ram_ready), .freeze_i(freeze), .frozen_o(frozen),
         .snapshot_rd_i(rd), .snapshot_addr_i(addr),
         .snapshot_data_o(q), .snapshot_valid_o(rv)
     );
-    reg en=1, press=1, present=1, idle=1, bv=0;
+    reg press=1, present=1, idle=1, bv=0;
     reg [7:0] media[0:65535], captured, b;
     reg [8:0] idx;
     wire [31:0] lba;
@@ -47,7 +49,7 @@ module sd_save_controller_tb;
     );
     sd_save_controller #(.FILTER_CYCLES(6)) control (
         .clk_i(clk), .rst_i(rst), .boot_i(boot), .button_i(press),
-        .enable_i(en), .present_i(present), .allowed_i(writable), .first_b_i(bank), .first_seq_i(seq),
+        .present_i(present), .allowed_i(writable), .first_b_i(bank), .first_seq_i(seq),
         .slot_i(8'd2), .rom_crc_i(32'h9e179d92),
         .ram_clk_i(ram), .ram_rst_i(rst), .ram_ready_i(ram_ready),
         .freeze_o(freeze), .frozen_i(frozen), .rd_o(rd), .addr_o(addr),
@@ -82,11 +84,9 @@ module sd_save_controller_tb;
     endtask
     task arm(input bit permitted);
         begin
-            press=0; en=0;
+            press=0;
             repeat (20) @(negedge clk);
-            en=1;
-            repeat (20) @(negedge clk);
-            if(status !== (permitted ? 8'h80 : 8'h00)) $fatal(1,"Arm %h",status);
+            if(status[7] !== permitted) $fatal(1,"Ready %h",status);
         end
     endtask
     sd_spi_bus bus (
@@ -98,7 +98,7 @@ module sd_save_controller_tb;
         .spi_clk_o(sclk), .spi_ncs_o(cs), .spi_mosi_o(mosi), .spi_miso_i(miso)
     );
     always @(posedge clk) begin
-        if (rst || status==8'h80) begin
+        if (rst || status[7]) begin
             accepted <= 0;
             launches <= 0;
         end else begin
@@ -159,6 +159,9 @@ module sd_save_controller_tb;
             repeat (12) @(negedge clk);
             if(status !== 8'h40) $fatal(1,"No start");
             for (i=0; i<count; i=i+1) begin
+                // Release and press again while writing. Do not queue a save.
+                if (i==0) press=0;
+                if (i==1) press=1;
                 cmd = {8'h58,base+(i==24 ? 32'd63 : i)};
                 crc7 = 0;
                 for (k=39; k>=0; k=k-1)
@@ -192,15 +195,19 @@ module sd_save_controller_tb;
                 exchange('hff,'hff,1);
             end
             while(status==8'h40) @(negedge clk);
-            press=0;
-            repeat(20) @(negedge clk);
-            en=1;
-            repeat(20) @(negedge clk);
-            press=1;
+            // Hold across the end of the write and the entire resync.
+            wait(ram_ready);
             repeat(20) @(negedge clk);
             if (frozen !== 0 || busy !== 0 || accepted !== count*512 ||
                 launches !== count || status !== (reject ? 8'h17 : (8'h20 + version[0])))
                 $fatal(1,"Incorrect completion %h",status);
+            // A short release must not rearm a held button.
+            press=0;
+            repeat(4) @(negedge clk);
+            press=1;
+            repeat(20) @(negedge clk);
+            if (launches!==count || status !== (reject ? 8'h17 : (8'h20 + version[0])))
+                $fatal(1,"Held button retriggered");
             $display("PASS sectors=%0d bytes=%0d status=%h",launches,accepted,status);
         end
     endtask
@@ -209,12 +216,13 @@ module sd_save_controller_tb;
         scenario=0;
         for(n=0;n<65536;n=n+1) media[n]=0;
         reboot();
-        press=0;
-        repeat(20) @(negedge clk);
-        press=1;
-        repeat(20) @(negedge clk);
         if(debug!==8'hb0 || writable!==1 || status!==0 || launches!==0) $fatal(1,"Boot lock");
         arm(1);
+        press=1;
+        repeat(4) @(negedge clk);
+        press=0;
+        repeat(20) @(negedge clk);
+        if(status!==8'h80 || launches!==0) $fatal(1,"Short press triggered save");
         present=0;
         repeat(20) @(negedge clk);
         present=1;
@@ -223,6 +231,8 @@ module sd_save_controller_tb;
         run_save(3,1,0);
         reboot();
         run_save(25,0,0);
+        arm(1);
+        if(status!==8'ha0) $fatal(1,"Success lost on rearm");
         run_save(25,0,1);
         // Reject A's commit after changing its payload. B must survive.
         run_save(25,1,2);

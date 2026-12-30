@@ -34,7 +34,34 @@ module sd_standby_tb;
             $fatal(1,"Unsafe handoff or unexpected writer activity");
     end
 
+    reg ram_clk=0;
+    always #53 ram_clk=~ram_clk;
+    wire stage, cp, zero, ack, wr;
+    wire [13:0] sa, wa;
+    wire [7:0] sd, wd;
+    integer writes;
+    prg_ram_sync sync (
+        .clk_i(ram_clk), .rst_i(!done), .boot_rst_i(rst),
+        .stage_clk_i(clk), .stage_wr_i(stage), .stage_addr_i(sa), .stage_data_i(sd),
+        .copy_req_i(cp), .clear_req_i(zero), .ram_done_o(ack),
+        .init_wr_o(wr), .init_addr_o(wa), .init_data_o(wd),
+        .main_wr_i(1'b0), .main_addr_i(14'd0), .main_data_i(8'd0),
+        .scan_data_i(8'd0), .freeze_i(1'b0), .snapshot_rd_i(1'b0), .snapshot_addr_i(14'd0)
+    );
+    dual_port_prg_ram main (
+        .clk_i(ram_clk), .addra_i(wa), .rda_i(1'b0), .wra_i(wr), .dina_i(wd),
+        .addrb_i(14'd0), .rdb_i(1'b0)
+    );
+    always @(posedge ram_clk)
+        if (rst) writes <= 0;
+        else if (wr) begin
+            if (done || wa !== writes || writes>=12288) $fatal(1,"Early release or invalid RAM address");
+            writes <= writes+1;
+        end
+
     nes_boot_controller dut (
+        .stage_wr_o(stage), .stage_addr_o(sa), .stage_data_o(sd),
+        .copy_req_o(cp), .clear_req_o(zero), .ram_done_i(ack),
         .clk_i(clk), .rst_i(rst), .spi_miso_i(miso), .spi_clk_o(rclk), .spi_ncs_o(rcs),
         .spi_mosi_o(rmosi), .spi_mosi_en_o(rme),
         .spi_ncs_en_o(cs_en), .sd_disable_o(disabled), .sd_clk_full_speed_o(fast),
@@ -57,6 +84,37 @@ module sd_standby_tb;
         @(negedge sclk);
         miso <= 1;
         wait (`SPI.state_r == `SPI.CHECK_RESPONSE);
+    endtask
+
+    task send_payload(input integer i, input integer mode, input bit replay);
+        integer j,k,sector;
+        reg [7:0] data;
+        reg [15:0] crc;
+        reg [31:0] lba;
+        for (sector=0; sector<24; sector=sector+1) begin
+            lba = (i ? 32'h2fc0 : 32'h2f80) + sector;
+            wait (`SPI.state_r == `SPI.RECEIVING_RESPONSE);
+            if (`SPI.sd_cmd_data_i !== {8'h51,lba} || done || plan !== 0)
+                $fatal(1,"Wrong payload address or premature selection");
+            reply(0,1);
+            wait (`SPI.state_r == `SPI.RECEIVING_TOKEN);
+            repeat (6) @(negedge sclk);
+            send_byte(8'hfe);
+            crc=0;
+            for (j=0; j<512; j=j+1) begin
+                data = i*97 + sector + j;
+                if (((mode==7 && i) || (mode==12 && replay)) && sector==23 && j==511) data = data ^ 1;
+                send_byte(data);
+                for (k=7; k>=0; k=k-1)
+                    crc = (crc << 1) ^ ((crc[15] ^ data[k]) ? 16'h1021 : 16'h0);
+            end
+            send_byte(crc[15:8]);
+            send_byte(crc[7:0] ^ (((mode==8 && i) || (mode==13 && replay)) && sector==2));
+            @(negedge sclk);
+            miso <= 1;
+            wait (`SPI.state_r == `SPI.STOP_TRANSFERRING);
+            if (((mode==8 && i) || (mode==13 && replay)) && sector==2) break;
+        end
     endtask
 
     task run_image(input integer chr, input bit corrupt, input integer mode, input [7:0] expected, input [7:0] expected_plan);
@@ -154,29 +212,18 @@ module sd_standby_tb;
             wait (`SPI.state_r == `SPI.STOP_TRANSFERRING);
             if (mode==0 || mode==3 || (mode==1 && i) || (mode==2 && !i) ||
                 (mode==5 && i)) continue;
-            for (sector=0; sector<24; sector=sector+1) begin
-                lba = (i ? 32'h2fc0 : 32'h2f80) + sector;
-                wait (`SPI.state_r == `SPI.RECEIVING_RESPONSE);
-                if (`SPI.sd_cmd_data_i !== {8'h51,lba} || done || plan !== 0)
-                    $fatal(1,"Wrong payload address or premature selection");
-                reply(0,1);
-                wait (`SPI.state_r == `SPI.RECEIVING_TOKEN);
-                repeat (6) @(negedge sclk);
-                send_byte(8'hfe);
-                crc=0;
-                for (j=0; j<512; j=j+1) begin
-                    data = i*97 + sector + j;
-                    if (mode==7 && i && sector==23 && j==511) data = data ^ 1;
-                    send_byte(data);
-                    for (k=7; k>=0; k=k-1)
-                        crc = (crc << 1) ^ ((crc[15] ^ data[k]) ? 16'h1021 : 16'h0);
-                end
-                send_byte(crc[15:8]);
-                send_byte(crc[7:0] ^ (mode==8 && i && sector==2));
-                @(negedge sclk);
-                miso <= 1;
-                wait (`SPI.state_r == `SPI.STOP_TRANSFERRING);
-                if (mode==8 && i && sector==2) break;
+            send_payload(i,mode,0);
+        end
+        if (expected_plan[7] || mode==12 || mode==13)
+            send_payload(expected_plan[6] || mode>=12,mode,1);
+        if (!corrupt) begin
+            wait(done);
+            @(negedge clk);
+            if (writes!==12288 || cp!==expected_plan[7] || zero===cp)
+                $fatal(1,"Bad RAM handoff: writes=%d copy=%b clear=%b",writes,cp,zero);
+            for (j=0;j<12288;j=j+1) begin
+                data=expected_plan[7] ? expected_plan[6]*97+(j>>9)+(j&511) : 0;
+                if (main.ram_r[j]!==data) $fatal(1,"RAM mismatch %h got %h want %h",j,main.ram_r[j],data);
             end
         end
         repeat (256) @(negedge clk);
@@ -213,9 +260,12 @@ module sd_standby_tb;
         run_image(0,0,9,8'hff,8'h00);
         run_image(0,0,10,8'hbf,8'he1);
         run_image(0,0,11,8'hbd,8'he0);
-        $display("PASS SD standby");
+        // Re-read corruption with valid CRC16, then transport failure.
+        run_image(0,0,12,8'h82,8'h00);
+        run_image(0,0,13,8'h82,8'h00);
+        $display("PASS SD standby and RAM restore");
         $finish;
     end
-    initial #350000000 $fatal(1,"Timeout after %d bytes",received);
+    initial #600000000 $fatal(1,"Timeout after %d bytes",received);
 endmodule
 `undef SPI

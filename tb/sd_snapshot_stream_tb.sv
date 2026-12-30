@@ -26,6 +26,8 @@ module sd_snapshot_stream_tb;
     endfunction
     always @(posedge ram) if (scan) main_q <= pattern(scan_addr);
     prg_ram_sync sync (
+        .stage_clk_i(clk), .stage_wr_i(1'b0), .stage_addr_i(14'd0), .stage_data_i(8'd0),
+        .boot_rst_i(rst), .copy_req_i(1'b0), .clear_req_i(1'b0),
         .clk_i(ram), .rst_i(rst), .main_wr_i(frozen), .main_addr_i(14'h123),
         .main_data_i(8'hee), .scan_rd_o(scan), .scan_addr_o(scan_addr),
         .scan_data_i(main_q), .freeze_i(freeze), .frozen_o(frozen),

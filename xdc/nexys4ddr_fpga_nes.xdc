@@ -152,6 +152,11 @@ set_false_path -from [get_ports {uart_txd_i}];
 set_property CFGBVS VCCO [current_design];
 set_property CONFIG_VOLTAGE 3.3 [current_design];
 
+## Read the compressed configuration over four SPI data lines.
+set_property BITSTREAM.CONFIG.SPI_BUSWIDTH 4 [current_design]
+set_property BITSTREAM.GENERAL.COMPRESS TRUE [current_design]
+
+
 
 ## Switches
 

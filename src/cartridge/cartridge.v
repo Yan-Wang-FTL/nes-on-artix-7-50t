@@ -22,7 +22,7 @@ module cartridge
 
         input  wire        save_button_i,     // BTNU: request a save
         input  wire        card_present_i,
-        output wire [ 7:0] snapshot_debug_o,  // SW6: snapshot diagnostics
+        output wire [ 7:0] snapshot_debug_o,  // SW3 off: save status
         output wire        prg_ram_ext_o,       // Enable CPU RAM decode at $5000-$5FFF
         input  wire        prg_ram_mclk_i,      // PRG RAM clock
         input  wire        prg_ram_wr_i,        // PRG RAM write enable
@@ -54,9 +54,7 @@ module cartridge
         output wire        sd_disable_o,        // Power off the SD card
         output wire        sd_clk_full_speed_o, // Switch the SD controller to full speed
         input  wire        skip_scan_i,          // Diagnostic bypass sampled before the first ROM read
-        output wire [7:0]  save_plan_o,          // Read-only A/B selection diagnostics
         output wire [7:0]  save_debug_o,         // Read-only save header diagnostics
-        output wire [31:0] rom_crc32_o,          // Valid after successful boot
         output wire        nes_boot_complete_o, // Game loaded and ready to run
         input  wire [ 7:0] nes_game_index_i,    // Game slot on the SD card
 
@@ -553,13 +551,14 @@ module cartridge
     wire [31:0] writer_block_w;
     wire [3:0] writer_error_w;
     wire writer_launch_w, writer_valid_w, writer_ready_w, writer_done_w, writer_busy_w;
+    wire [31:0] rom_crc32_w;
     wire save_allowed_w, save_bank_w, save_freeze_w, save_rd_w;
     wire [13:0] save_addr_w;
     sd_save_controller save_control (
         .clk_i(sd_adjust_clk_i), .rst_i(sd_rst_i), .boot_i(nes_boot_complete_o),
         .button_i(save_button_i), .present_i(card_present_i),
         .first_b_i(save_bank_w), .first_seq_i(save_seq_w),
-        .allowed_i(save_allowed_w), .slot_i(save_slot_w), .rom_crc_i(rom_crc32_o),
+        .allowed_i(save_allowed_w), .slot_i(save_slot_w), .rom_crc_i(rom_crc32_w),
         .ram_clk_i(prg_ram_mclk_w), .ram_rst_i(snapshot_rst_w),
         .ram_ready_i(ready_w), .frozen_i(frozen_w),
         .freeze_o(save_freeze_w), .rd_o(save_rd_w), .addr_o(save_addr_w),
@@ -670,9 +669,9 @@ module cartridge
             .save_seq_o              (save_seq_w),
             .save_allowed_o          (save_allowed_w          ),
             .save_bank_o             (save_bank_w),
-            .save_plan_o             (save_plan_o             ),
+            .save_plan_o             (),
             .save_debug_o            (save_debug_o            ),
-            .rom_crc32_o             (rom_crc32_o             ),
+            .rom_crc32_o             (rom_crc32_w             ),
             .nes_boot_complete_o     (nes_boot_complete_o     ),
 
             .boot_data_o             (boot_data_w             ),

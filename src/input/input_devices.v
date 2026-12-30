@@ -32,7 +32,6 @@ module input_devices
         input  wire       ps2_data_i,           // PS/2 data
 
         input  wire       devices_swap_sel_i,   // Swap controller assignments
-        output wire [7:0] input_debug_o,        // Diagnostic LEDs only
         output wire [7:0] device_1_input_o,     // Controller 1 data
         output wire [7:0] device_2_input_o      // Controller 2 data
     );
@@ -55,47 +54,6 @@ module input_devices
     reg  [7:0] device_2_data_r;
     reg  [7:0] device_2_data_next_r;
 
-
-    // Record events in their native domains. Only the LEDs consume these
-    // flags. No diagnostic signal feeds the controller or the NES core.
-    (* ASYNC_REG = "TRUE" *) reg [1:0] dbg_rx_sync_r, dbg_ps2_sync_r;
-    reg dbg_ps2_prev_r;
-    reg dbg_rx_low_r, dbg_byte_r;
-    reg dbg_cross_r, dbg_ps2_edge_r, dbg_key_r, dbg_a_r;
-
-    always @(posedge uart_clk_i) begin
-        if (uart_rst_i) begin
-            dbg_rx_sync_r <= 2'b11;
-            dbg_rx_low_r  <= 1'b0;
-            dbg_byte_r    <= 1'b0;
-        end else begin
-            dbg_rx_sync_r <= {dbg_rx_sync_r[0], uart_rxd_i};
-            if (!dbg_rx_sync_r[1]) dbg_rx_low_r <= 1'b1;
-            if (uart_data_valid_w) dbg_byte_r <= 1'b1;
-        end
-    end
-
-    always @(posedge cpu_clk_i) begin
-        if (cpu_rst_i) begin
-            dbg_ps2_sync_r <= 2'b11;
-            dbg_ps2_prev_r <= 1'b1;
-            dbg_cross_r    <= 1'b0;
-            dbg_ps2_edge_r <= 1'b0;
-            dbg_key_r      <= 1'b0;
-            dbg_a_r        <= 1'b0;
-        end else begin
-            dbg_ps2_sync_r <= {dbg_ps2_sync_r[0], ps2_clk_i};
-            dbg_ps2_prev_r <= dbg_ps2_sync_r[1];
-            if (dbg_ps2_prev_r && !dbg_ps2_sync_r[1]) dbg_ps2_edge_r <= 1'b1;
-            if (ps2_data_valid_w && (|ps2_data_w)) dbg_key_r <= 1'b1;
-            if (cross_uart_data_valid_w) dbg_cross_r <= 1'b1;
-            if (device_1_data_r[0]) dbg_a_r <= 1'b1;
-        end
-    end
-
-    // LD15 indicates diagnostic mode. LD14 shows the filtered SW2 setting.
-    assign input_debug_o = {1'b1, swap_sel_gated_w, dbg_a_r, dbg_key_r,
-                            dbg_ps2_edge_r, dbg_cross_r, dbg_byte_r, dbg_rx_low_r};
 
     // Latch controller inputs
     always @(posedge cpu_clk_i)

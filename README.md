@@ -40,7 +40,7 @@ For later builds, reopen `nexys4ddr_fpga_nes_xpr/nexys4ddr_fpga_nes.xpr`. Progra
 
 ### 3. Start the test ROM
 
-Leave SW3 through SW15 off. Turn on **SW2** for UART player 1, optionally **SW1** for audio, then **SW0** to boot.
+Leave SW2 through SW15 off for slot 0 with UART controlling player 1. Turn on **SW1** for optional audio, then **SW0** to boot.
 
 Look for **LED5** (card detected), **LED7** (image loaded) and **LED1** (CPU out of reset). The display should show the nestest menu with **Run all tests** selected. The black bars on both sides are expected.
 
@@ -62,15 +62,15 @@ Replace `PORT_NAME` with the board's UART port shown by `--list`.
 uv run --project python python/gamepad.py --port PORT_NAME
 ```
 
-Press **Start** again to run the selected test on the FPGA. With SW2 on and SW3 and SW4 off, LED11 follows Start. Compare the results with the [nestest instructions](nestest/nestest.txt).
+Press **Start** again to run the selected test on the FPGA. Compare the results with the [nestest instructions](nestest/nestest.txt).
 
-| PC control | NES input | LED for player 1 |
-| --- | --- | --- |
-| A | A | 8 |
-| B or X | B | 9 |
-| Back | Select | 10 |
-| Start | Start | 11 |
-| D-pad or left stick | Up, Down, Left, Right | 12, 13, 14, 15 respectively |
+| PC control | NES input |
+| --- | --- |
+| A | A |
+| B or X | B |
+| Back | Select |
+| Start | Start |
+| D-pad or left stick | Up, Down, Left, Right |
 
 The D-pad takes priority over the stick. Use `--index 1` to select device 1, `--swap-ab` to swap the face buttons, or `--deadzone 0.3` to adjust stick sensitivity. The default dead zone is 0.45.
 
@@ -125,7 +125,7 @@ Flash `nestest/two-games.img` as above. Set SW0 off, select the slot, then turn 
 
 Use a dedicated raw microSD card prepared with the 2 MiB slot layout above. The board writes raw sectors directly. Back up the card before saving.
 
-1. Boot with SW7 off. SW5 is unused. Turn SW6 on to show save status. Wait for LED7 and for the game to start.
+1. Boot with SW3 off to see save status on LED15-8. Leave SW4-SW7 off for normal use. Wait for LED7 and for the game to start.
 2. Save using the game's own menu and wait for it to finish updating cartridge RAM. The board copies the first 12 KiB of physical PRG RAM for every supported mapper. CPU registers, PPU state and internal NES RAM are outside this snapshot.
 3. Wait for LED15, then press and release BTNU once. No switch is required to save. The NES keeps running while a frozen shadow copy is written.
 4. LED14 indicates a write in progress. Wait for **LED13** before resetting, turning off power or removing the card. LED8 is off for bank A and on for B. On LED12, record the low four LEDs as an error code and reboot with the original card inserted.
@@ -138,8 +138,7 @@ Each save writes 24 data sectors followed by a commit sector in the alternate ba
 
 Boot checks the slot, ROM ID, both checksums as applicable and adjacent 8-bit sequence numbers, including wraparound. It re-reads the selected payload into shadow RAM and verifies it before copying it into PRG RAM. Without a usable copy the first 12 KiB start cleared. Read errors, conflicting sequences or an unrecognized target can block writes. If LED15 never lights, release BTNU and check the card and boot diagnostics before trying again. Reinserted cards require a reboot.
 
-- With SW7 and SW6 on and SW3 off after a normal scan, LED9 and LED8 indicate verified A and B records. LED14 indicates a scan I/O error or sequence conflict. These LEDs show the boot scan until the next boot.
-- With SW7, SW6 and SW3 on, LED15 indicates a selected save and LED14 indicates bank B. LED13 and LED12 show the initial target plan and bank. LED11-8 show the low nibble of the planned sequence. The controller also checks write permission before arming.
+- With SW3 on after a normal scan, LED9 and LED8 indicate verified A and B records. LED14 indicates a scan I/O error or sequence conflict. These LEDs show the boot scan until the next boot.
 - Booting with SW7, SW6 and SW4 all on skips the save scan, clears the snapshot region in RAM and disables writes for that session. In the scan view, 0x81 means bypass and 0x82 means the selected payload failed its second read. Reboot with SW7 off for normal operation.
 
 ## Diagnostics
@@ -148,13 +147,12 @@ Boot checks the slot, ROM ID, both checksums as applicable and adjacent 8-bit se
 | --- | --- |
 | SW0 | Off holds system reset and shows the slot switches on LED8–15. On starts boot. |
 | SW1 | On enables audio output. |
-| SW2 | On assigns UART to player 1. Off assigns UART to player 2. |
-| SW3 | Off displays player 1 buttons. On displays player 2 buttons. |
-| SW4 | On overrides SW3 and displays input diagnostics when SW6 and SW7 are off. |
+| SW2 | Off assigns UART to player 1 and PS/2 to player 2. On swaps the assignments. |
+| SW3 | Off shows save status. On shows the boot scan result. |
+| SW4 | Together with SW6 and SW7 at boot, skip restore and disable writes for this session. |
 | SW5 | Unused. |
 | BTNU | Press once to save PRG RAM when ready. |
-| SW6 | With SW7 off, display write status on LED15-8. |
-| SW7 | With SW6 off, display a ROM CRC32 byte selected by SW4 and SW3, least significant byte first. With SW6 on, see boot diagnostics above. |
+| SW6 and SW7 | Only used with SW4 at boot for the scan bypass. |
 
 | Symptom | Check |
 | --- | --- |
@@ -162,19 +160,8 @@ Boot checks the slot, ROM ID, both checksums as applicable and adjacent 8-bit se
 | LED5 off | Check that the microSD card is seated. |
 | LED5 on, LED7 off | Try slot 0 with the raw nestest image. LED6 indicates card enable, not a successful read. |
 | LED7 on, LED1 off | Check CPU RESET. LED2–4 show CPU instruction, PPU register and NMI activity. Short pulses can be hard to see. |
-| Preview works but Start has no effect | Exit preview, close other serial clients, verify the COM port and set SW2 on. |
+| Preview works but Start has no effect | Exit preview, close other serial clients, verify the COM port and set SW2 off. |
 | Gray screen with side bars | Check LED7 and LED1, then retry nestest before investigating mapper compatibility. |
-
-With **SW4 on**, LED15 confirms diagnostic mode and LED14 shows the filtered SW2 state. LED8–13 record events until their respective logic resets. Use BTNC to start a fresh check.
-
-| LED | Event recorded |
-| --- | --- |
-| 8 | UART RX went low |
-| 9 | UART receiver decoded a byte |
-| 10 | A byte reached the CPU clock domain |
-| 11 | PS/2 clock falling edge |
-| 12 | Nonzero PS/2 controller state received |
-| 13 | Player 1 A button observed |
 
 ## Design notes
 
@@ -182,7 +169,7 @@ The [top level](src/nexys4ddr_fpga_nes_top.v) connects the RP2A03 CPU/APU, RP2C0
 
 - **Cartridge** — [cartridge.v](src/cartridge/cartridge.v) uses DDR2 for PRG ROM, 16 KiB of physical PRG RAM and 256 KiB of CHR storage. Eight independently enabled 32 KiB CHR banks share a read-data multiplexer.
 - **Video** — The [video controller](src/ppu/video_output_controller.v) stores six-bit palette indices in dual-clock distributed RAM. This saves 122,880 bits over an eight-bit 256 × 240 buffer. Doubling each pixel and line produces a centered 512 × 480 picture within 640 × 480 VGA.
-- **Input** — [input_devices.v](src/input/input_devices.v) routes UART and PS/2 input to the two NES controller ports and records diagnostic events.
+- **Input** — [input_devices.v](src/input/input_devices.v) routes UART and PS/2 input to the two NES controller ports.
 
 ### Compatibility and test coverage
 
@@ -194,7 +181,7 @@ Hardware checks covered the displayed nestest instruction groups and Super Mario
 
 ### Original design diagrams
 
-These upstream diagrams describe the original architecture. Refer to the linked RTL for the 50T memory layout and input diagnostics.
+These upstream diagrams describe the original architecture. Refer to the linked RTL for the 50T memory layout and controller routing.
 
 ![NES system architecture](readme_image/Struct_NES.drawio.png)
 

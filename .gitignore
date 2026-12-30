@@ -12,3 +12,6 @@
 
 # Generated SD card images
 nestest/*.img
+
+# Generated QSPI images
+/scripts/flash_output/

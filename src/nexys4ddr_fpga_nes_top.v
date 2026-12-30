@@ -14,6 +14,7 @@ module nexys4ddr_fpga_nes_top
 
         input  wire        cpu_resetn_i,
         input  wire        btnc_i,
+        input  wire        btnu_i,
 
         input  wire        ps2_clk_i,
         input  wire        ps2_data_i,
@@ -84,6 +85,7 @@ module nexys4ddr_fpga_nes_top
     // SD game loader signals
     wire        sd_clk_full_speed_w;
     wire        nes_boot_complete_w;
+    wire [7:0] save_debug_w;
     wire [ 7:0] nes_game_index_w;
 
     // SD card SPI physical interface
@@ -116,6 +118,7 @@ module nexys4ddr_fpga_nes_top
     wire [ 7:0] prg_rom_rd_data_w;
 
     // Cartridge PRG RAM interface
+    wire [7:0]  snapshot_debug_w;
     wire        prg_ram_ext_w;
     wire        prg_ram_mclk_w;
     wire        prg_ram_wr_w;
@@ -143,9 +146,7 @@ module nexys4ddr_fpga_nes_top
     // NES controller inputs
     wire [ 7:0] device_1_input_w;
     wire [ 7:0] device_2_input_w;
-    wire [ 7:0] input_debug_w;
     wire        devices_swap_sel_w;
-    wire        devices_led_sel_w;
 
     // CPU status and debug signals
     wire        new_instruction_w;
@@ -155,8 +156,7 @@ module nexys4ddr_fpga_nes_top
     // SW0 releases system reset. Press BTNC to restart with a new game selection.
     assign sys_main_arstn_w   = sw_i[0] && ~btnc_i;
     assign aud_sd_o           = sw_i[1];
-    assign devices_swap_sel_w = sw_i[2];
-    assign devices_led_sel_w  = sw_i[3];
+    assign devices_swap_sel_w = ~sw_i[2]; // UART controls player 1 by default.
     assign nes_game_index_w   = sw_i[15:8];
 
     assign sys_nes_arstn_w    = cpu_resetn_i;
@@ -172,9 +172,7 @@ module nexys4ddr_fpga_nes_top
     assign led_o[   6]        = ~sd_disable_o;
     assign led_o[   7]        = nes_boot_complete_w;
     assign led_o[15:8]        = (~sys_main_arstn_w) ? nes_game_index_w :
-                                (sw_i[4]) ? input_debug_w : // SW4 selects diagnostics
-                                (devices_led_sel_w) ? device_2_input_w : device_1_input_w;
-
+                                sw_i[3] ? save_debug_w : snapshot_debug_w;
 
     // Tri-state drivers for SPI outputs
     assign sd_spi_mosi_o = (sd_spi_mosi_en_w) ? sd_spi_mosi_val_w : 1'bZ;
@@ -237,6 +235,9 @@ module nexys4ddr_fpga_nes_top
             .prg_rom_addr_i     (prg_rom_addr_w     ),
             .prg_rom_rd_data_o  (prg_rom_rd_data_w  ),
 
+            .save_button_i      (btnu_i             ),
+            .card_present_i     (~sd_ncd_i          ),
+            .snapshot_debug_o   (snapshot_debug_w   ),
             .prg_ram_ext_o      (prg_ram_ext_w      ),
             .prg_ram_mclk_i     (prg_ram_mclk_w     ),
             .prg_ram_wr_i       (prg_ram_wr_w       ),
@@ -267,6 +268,8 @@ module nexys4ddr_fpga_nes_top
             .sd_rst_i           (sd_rst_w           ),
             .sd_disable_o       (sd_disable_o       ),
             .sd_clk_full_speed_o(sd_clk_full_speed_w),
+            .skip_scan_i        (sw_i[7] && sw_i[6] && sw_i[4]),
+            .save_debug_o       (save_debug_w       ),
             .nes_boot_complete_o(nes_boot_complete_w),
             .nes_game_index_i   (nes_game_index_w   ),
 
@@ -418,7 +421,6 @@ module nexys4ddr_fpga_nes_top
             .ps2_data_i         (ps2_data_i         ),
 
             .devices_swap_sel_i (devices_swap_sel_w ),
-            .input_debug_o      (input_debug_w      ),
             .device_1_input_o   (device_1_input_w   ),
             .device_2_input_o   (device_2_input_w   )
         );

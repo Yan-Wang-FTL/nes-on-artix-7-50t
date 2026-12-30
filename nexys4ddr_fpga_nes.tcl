@@ -39,6 +39,14 @@
 #    "/src/cartridge/mapper_uxrom.v"
 #    "/src/cartridge/nes_boot_controller.v"
 #    "/src/cartridge/sd_card_controller.v"
+#    "/src/cartridge/sd_block_writer.v"
+#    "/src/cartridge/sd_spi_bus.v"
+#    "/src/cartridge/sd_snapshot_stream.v"
+#    "/src/cartridge/sd_save_trial.v"
+#    "/src/cartridge/sd_save_controller.v"
+#    "/src/cartridge/sd_save_crc32.v"
+#    "/src/cartridge/sd_save_layout.v"
+#    "/src/cartridge/sd_save_reader.v"
 #    "/src/cartridge/sdspi_controller.v"
 #    "/src/cartridge/spi_phy.v"
 #    "/src/cpu/cpu_RP2A03.v"
@@ -67,6 +75,9 @@
 #    "/src/misc/input_filter.v"
 #    "/src/misc/reset_synchronizer.v"
 #    "/src/misc/simple_dual_port_2_clock_ram.v"
+#    "/src/cartridge/prg_ram_sync.v"
+#    "/src/misc/shadow_prg_ram.v"
+#    "/src/misc/dual_port_prg_ram.v"
 #    "/src/misc/single_port_no_change_ram.v"
 #    "/src/misc/vga_controller.v"
 #    "/src/ppu/ppu_RP2C02.v"
@@ -101,6 +112,14 @@ proc checkRequiredFiles {origin_dir} {
  "[file normalize "$origin_dir/src/cartridge/mapper_uxrom.v"]"\
  "[file normalize "$origin_dir/src/cartridge/nes_boot_controller.v"]"\
  "[file normalize "$origin_dir/src/cartridge/sd_card_controller.v"]"\
+ "[file normalize "$origin_dir/src/cartridge/sd_block_writer.v"]"\
+ "[file normalize "$origin_dir/src/cartridge/sd_spi_bus.v"]"\
+ "[file normalize "$origin_dir/src/cartridge/sd_snapshot_stream.v"]"\
+ "[file normalize "$origin_dir/src/cartridge/sd_save_trial.v"]"\
+ "[file normalize "$origin_dir/src/cartridge/sd_save_controller.v"]"\
+ "[file normalize "$origin_dir/src/cartridge/sd_save_crc32.v"]"\
+ "[file normalize "$origin_dir/src/cartridge/sd_save_layout.v"]"\
+ "[file normalize "$origin_dir/src/cartridge/sd_save_reader.v"]"\
  "[file normalize "$origin_dir/src/cartridge/sdspi_controller.v"]"\
  "[file normalize "$origin_dir/src/cartridge/spi_phy.v"]"\
  "[file normalize "$origin_dir/src/cpu/cpu_RP2A03.v"]"\
@@ -129,6 +148,9 @@ proc checkRequiredFiles {origin_dir} {
  "[file normalize "$origin_dir/src/misc/input_filter.v"]"\
  "[file normalize "$origin_dir/src/misc/reset_synchronizer.v"]"\
  "[file normalize "$origin_dir/src/misc/simple_dual_port_2_clock_ram.v"]"\
+ "[file normalize "$origin_dir/src/cartridge/prg_ram_sync.v"]"\
+ "[file normalize "$origin_dir/src/misc/shadow_prg_ram.v"]"\
+ "[file normalize "$origin_dir/src/misc/dual_port_prg_ram.v"]"\
  "[file normalize "$origin_dir/src/misc/single_port_no_change_ram.v"]"\
  "[file normalize "$origin_dir/src/misc/vga_controller.v"]"\
  "[file normalize "$origin_dir/src/ppu/ppu_RP2C02.v"]"\
@@ -289,6 +311,14 @@ set files [list \
  [file normalize "${origin_dir}/src/cartridge/mapper_uxrom.v"]\
  [file normalize "${origin_dir}/src/cartridge/nes_boot_controller.v"]\
  [file normalize "${origin_dir}/src/cartridge/sd_card_controller.v"]\
+ [file normalize "${origin_dir}/src/cartridge/sd_block_writer.v"]\
+ [file normalize "${origin_dir}/src/cartridge/sd_spi_bus.v"]\
+ [file normalize "${origin_dir}/src/cartridge/sd_snapshot_stream.v"]\
+ [file normalize "${origin_dir}/src/cartridge/sd_save_trial.v"]\
+ [file normalize "${origin_dir}/src/cartridge/sd_save_controller.v"]\
+ [file normalize "${origin_dir}/src/cartridge/sd_save_crc32.v"]\
+ [file normalize "${origin_dir}/src/cartridge/sd_save_layout.v"]\
+ [file normalize "${origin_dir}/src/cartridge/sd_save_reader.v"]\
  [file normalize "${origin_dir}/src/cartridge/sdspi_controller.v"]\
  [file normalize "${origin_dir}/src/cartridge/spi_phy.v"]\
  [file normalize "${origin_dir}/src/cpu/cpu_RP2A03.v"]\
@@ -317,6 +347,9 @@ set files [list \
  [file normalize "${origin_dir}/src/misc/input_filter.v"]\
  [file normalize "${origin_dir}/src/misc/reset_synchronizer.v"]\
  [file normalize "${origin_dir}/src/misc/simple_dual_port_2_clock_ram.v"]\
+ [file normalize "${origin_dir}/src/cartridge/prg_ram_sync.v"]\
+ [file normalize "${origin_dir}/src/misc/shadow_prg_ram.v"]\
+ [file normalize "${origin_dir}/src/misc/dual_port_prg_ram.v"]\
  [file normalize "${origin_dir}/src/misc/single_port_no_change_ram.v"]\
  [file normalize "${origin_dir}/src/misc/vga_controller.v"]\
  [file normalize "${origin_dir}/src/ppu/ppu_RP2C02.v"]\

@@ -76,7 +76,6 @@ module clock_reset_management
     reg        nes_boot_complete_r;
     wire       nes_arstn_w;
     wire       sd_clk_select_w;
-    wire       sd_clk_enable_w;
 
 
     /* Generate the main system clocks.
@@ -260,10 +259,10 @@ module clock_reset_management
 
     assign _781khz250_counter_next_w = _781khz250_counter_r + 1'b1;
 
+    // Keep the controller clock running after boot. The SPI PHY idles SCLK.
     // sd_clk = (sd_clk_full_speed_r) ? 50 MHz : 781 KHz;
     assign sd_clk_select_w           = sd_clk_full_speed_r || _781khz250_clk_period_w;
 
-    assign sd_clk_enable_w           = (nes_boot_complete_r) ? 1'b0 : sd_clk_select_w;
 
     // Hold the NES core in reset until the image loads
     assign nes_arstn_w               = nes_boot_complete_r && sys_nes_arstn_i;
@@ -279,7 +278,7 @@ module clock_reset_management
         bufgce_sd
         (
             .O           (_781khz250_50mhz_clk_w),
-            .CE          (sd_clk_enable_w       ),
+            .CE          (sd_clk_select_w       ),
             .I           (_50mhz_no_buf_clk_w   )
         );
 

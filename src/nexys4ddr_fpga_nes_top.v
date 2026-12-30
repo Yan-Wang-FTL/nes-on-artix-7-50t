@@ -268,7 +268,7 @@ module nexys4ddr_fpga_nes_top
             .sd_rst_i           (sd_rst_w           ),
             .sd_disable_o       (sd_disable_o       ),
             .sd_clk_full_speed_o(sd_clk_full_speed_w),
-            .skip_scan_i        (sw_i[7] && sw_i[6] && sw_i[4]),
+            .skip_scan_i        (sw_i[4]),
             .save_debug_o       (save_debug_w       ),
             .nes_boot_complete_o(nes_boot_complete_w),
             .nes_game_index_i   (nes_game_index_w   ),

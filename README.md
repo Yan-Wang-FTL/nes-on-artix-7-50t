@@ -125,12 +125,12 @@ Flash `nestest/two-games.img` as above. Set SW0 off, select the slot, then turn 
 
 Use a dedicated raw microSD card prepared with the 2 MiB slot layout above. The board writes raw sectors directly. Back up the card before saving.
 
-1. Boot with SW3 off to see save status on LED15-8. Leave SW4-SW7 off for normal use. Wait for LED7 and for the game to start.
+1. Boot with SW3 off to see save status on LED15-8. Leave SW4 off for normal use. Wait for LED7 and for the game to start.
 2. Save using the game's own menu and wait for it to finish updating cartridge RAM. The board copies the first 12 KiB of physical PRG RAM for every supported mapper. CPU registers, PPU state and internal NES RAM are outside this snapshot.
 3. Wait for LED15, then press and release BTNU once. No switch is required to save. The NES keeps running while a frozen shadow copy is written.
-4. LED14 indicates a write in progress. Wait for **LED13** before resetting, turning off power or removing the card. LED8 is off for bank A and on for B. On LED12, record the low four LEDs as an error code and reboot with the original card inserted.
+4. LED14 indicates a write in progress. Wait for **LED13** before resetting, turning off power or removing the card. After success, LED8 is off for bank A and on for B. If LED12 lights, record LED11-8 as an error code and reboot with the original card inserted.
 5. LED13 stays lit after success until a new write starts or the system resets. Wait for LED15 before pressing BTNU again. A held button cannot repeat. Presses during boot, writes and RAM synchronization are discarded. Release BTNU before retrying.
-6. To restore, select the same slot and boot with SW7 off using BTNC or a power cycle. Choose Continue or Load in the game. The CPU RESET button alone does not reload the card.
+6. To restore, select the same slot and boot with SW4 off using BTNC or a power cycle. Choose Continue or Load in the game. The CPU RESET button alone does not reload the card.
 
 ### Recovery and diagnostics
 
@@ -139,7 +139,7 @@ Each save writes 24 data sectors followed by a commit sector in the alternate ba
 Boot checks the slot, ROM ID, both checksums as applicable and adjacent 8-bit sequence numbers, including wraparound. It re-reads the selected payload into shadow RAM and verifies it before copying it into PRG RAM. Without a usable copy the first 12 KiB start cleared. Read errors, conflicting sequences or an unrecognized target can block writes. If LED15 never lights, release BTNU and check the card and boot diagnostics before trying again. Reinserted cards require a reboot.
 
 - With SW3 on after a normal scan, LED9 and LED8 indicate verified A and B records. LED14 indicates a scan I/O error or sequence conflict. These LEDs show the boot scan until the next boot.
-- Booting with SW7, SW6 and SW4 all on skips the save scan, clears the snapshot region in RAM and disables writes for that session. In the scan view, 0x81 means bypass and 0x82 means the selected payload failed its second read. Reboot with SW7 off for normal operation.
+- Booting with SW4 on skips the save scan, clears the snapshot region in RAM and disables writes for that session. In the scan view, 0x81 means bypass and 0x82 means the selected payload failed its second read. Reboot with SW4 off for normal operation.
 
 ## Diagnostics
 
@@ -149,10 +149,86 @@ Boot checks the slot, ROM ID, both checksums as applicable and adjacent 8-bit se
 | SW1 | On enables audio output. |
 | SW2 | Off assigns UART to player 1 and PS/2 to player 2. On swaps the assignments. |
 | SW3 | Off shows save status. On shows the boot scan result. |
-| SW4 | Together with SW6 and SW7 at boot, skip restore and disable writes for this session. |
-| SW5 | Unused. |
+| SW4 | On at boot skips save restore and disables save writes until the next boot. Off enables normal operation. |
+| SW5-SW7 | Unused. |
 | BTNU | Press once to save PRG RAM when ready. |
-| SW6 and SW7 | Only used with SW4 at boot for the scan bypass. |
+
+### LED reference
+
+LED0–7 always show system signals. LED15–8 change with reset and SW3. Read LED15–8 as one byte, with LED15 as bit 7 and LED8 as bit 0. A lit LED means 1.
+
+**During system reset** (SW0 off or BTNC held), LED15–8 mirror SW15–8 so you can check the ROM slot before boot. This takes priority over SW3.
+
+#### System signals (LED0–7)
+
+| LED | Meaning when lit |
+| --- | --- |
+| 0 | System reset released. SW0 is on and BTNC is released. |
+| 1 | CPU reset released. |
+| 2 | The CPU signals a new instruction. |
+| 3 | The CPU is reading or writing a PPU register. |
+| 4 | The PPU asserts its non-maskable interrupt (NMI) signal. |
+| 5 | The microSD socket detects a card. |
+| 6 | The SD interface is enabled. LED7 indicates whether boot completed. |
+| 7 | ROM loading and PRG RAM initialization are complete, including any save restore or bypass. |
+
+LED2–4 show live signals. Short pulses may appear dim or be invisible.
+
+#### Save status (SW3 off, default)
+
+| LED | Meaning |
+| --- | --- |
+| 15 | Ready for a new save. Press and release BTNU once. |
+| 14 | Save in progress. Keep the board powered and the card inserted. |
+| 13 | Last save succeeded. Stays lit when LED15 comes back on. |
+| 12 | Save failed. Read LED11–8 using the table below. |
+| 11–8 | With LED13 on, LED11–9 are off and LED8 identifies the bank just written (off for A, on for B). With LED12 on, these four LEDs encode the error. |
+
+For example, lit LEDs 15, 13 and 8 give `0xA1`. The last save went to bank B and the board is ready to save again.
+
+**Write errors** apply only when LED12 is lit in this view. Add 8 for LED11, 4 for LED10, 2 for LED9 and 1 for LED8. For example, LED10 and LED9 together mean `0x6`.
+
+| LED11–8 | Meaning |
+| --- | --- |
+| `0x1` | Card did not become ready. |
+| `0x2` | Timed out waiting for the command response (R1). |
+| `0x3` | Card returned an R1 error. |
+| `0x4` | Timed out waiting for snapshot data. |
+| `0x5` | Timed out waiting for the card's data response. |
+| `0x6` | Card rejected the block CRC. |
+| `0x7` | Card rejected the write. |
+| `0x8` | Unexpected card response. |
+| `0x9` | Card stayed busy too long after writing. |
+| `0xA` | Card reported a status error. |
+| `0xE` | Card removal or reset interrupted the save. |
+| `0xF` | The writer finished without consuming exactly 512 bytes. |
+
+#### Boot scan (SW3 on)
+
+Check the full byte first. The following codes override the individual LED meanings below.
+
+| LED15–8 | Boot phase or special result |
+| --- | --- |
+| `0x40–0x4F` | Waiting for the SD interface and DDR2 receiver to become ready. |
+| `0x50–0x5F` | ROM loader active. The low nibble identifies the loader state. |
+| `0x60–0x6F` / `0x70–0x7F` | Reading bank A / B, including any payload re-read. |
+| `0x81` | Save bypass active. Restore and writes are disabled for this session. |
+| `0x82` | The selected payload failed its second read or CRC check. |
+| `0x83` | Waiting for PRG RAM initialization to finish. |
+
+After a normal scan, the display retains the boot result until the next boot. Saving during gameplay does not refresh it. In each pair, the higher LED represents bank A and the lower LED represents bank B.
+
+| LED | Meaning when lit |
+| --- | --- |
+| 15 | Scan finished. |
+| 14 | A read failed or the two save sequence numbers conflict. |
+| 13 / 12 | Reads completed without an I/O error for A / B. An empty bank can pass this check. |
+| 11 / 10 | The commit sector contains the `NS` save signature for A / B. |
+| 9 / 8 | A / B passed verification for this ROM and slot. Both can be valid. |
+
+For example, `0xB0` means both banks were readable but neither had the save signature. `0xBF` means both copies verified without a sequence conflict.
+
+### Troubleshooting
 
 | Symptom | Check |
 | --- | --- |

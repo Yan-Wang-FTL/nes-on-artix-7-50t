@@ -155,13 +155,23 @@ module clock_reset_management
         );
 
 
-    // Synchronize the SD controller reset
+    // Keep the speed selector in the free-running 50 MHz domain.
     reset_synchronizer
         reset_synchronizer_sd
         (
             .clk_i       (_50mhz_clk_w          ),
             .rstn_async_i(sys_main_arstn_i      ),
             .rst_sync_o  (_50mhz_rst_w          )
+        );
+
+
+    // Release reset only after two edges of the actual SD clock.
+    reset_synchronizer
+        reset_synchronizer_sd_adjust
+        (
+            .clk_i       (_781khz250_50mhz_clk_w),
+            .rstn_async_i(sys_main_arstn_i      ),
+            .rst_sync_o  (sd_rst_o              )
         );
 
 
@@ -300,7 +310,6 @@ module clock_reset_management
 
     assign sd_adjust_clk_o     = _781khz250_50mhz_clk_w;
     assign sd_full_nobuf_clk_o = _50mhz_no_buf_clk_w;
-    assign sd_rst_o            = _50mhz_rst_w;
 
     assign ddr2_cntrl_clk_o    = _200mhz_clk_w;
     assign ddr2_cntrl_rst_o    = _200mhz_rst_w;

@@ -14,8 +14,11 @@ module reset_synchronizer
     );
 
 
+    // Initialize both stages asserted. The FPGA's power-on GSR sets each
+    // register to its INIT value, so this guarantees a reset pulse even when
+    // the asynchronous reset input is already inactive at configuration.
     (* ASYNC_REG = "TRUE" *)
-    reg [1:0] rst_sync_r;
+    reg [1:0] rst_sync_r = 2'b11;
     wire      rst_async_w;
 
 

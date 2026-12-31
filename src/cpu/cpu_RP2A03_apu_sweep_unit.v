@@ -91,7 +91,8 @@ module cpu_RP2A03_apu_sweep_unit
     assign change_sum_w               = {1'b0, timer_value_i} + change_amount_w;
 
     assign target_timer_value_w       = (change_sum_w[11]) ? 11'h0 : change_sum_w[10:0];
-    assign target_timer_value_valid_w = ~change_sum_w[11];
+    // Only positive sweep overflow mutes. Pulse 1 can produce -1 with $08.
+    assign target_timer_value_valid_w = negate_r || ~change_sum_w[11];
 
     assign counter_is_zero_w          = ~|counter_r;
     assign reload_w                   = (counter_is_zero_w || restart_r) && half_frame_i;

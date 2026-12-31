@@ -115,7 +115,8 @@ module cpu_RP2A03_apu_pulse_channel
     assign timer_is_zero_w      = ~|timer_r;
     assign timer_pulse_w        = timer_is_zero_w;
 
-    assign timer_next_w         = (timer_pulse_w) ? {timer_value_r, 1'b0} : timer_r - 1'b1;
+    // The zero tick counts, so reload 2*T+1 for 2*(T+1) CPU clocks per step.
+    assign timer_next_w         = (timer_pulse_w) ? {timer_value_r, 1'b1} : timer_r - 1'b1;
 
     assign sequencer_next_w     = (len_cntr_ld_timerh_reg_wr_w) ? 3'h0 : sequencer_r - timer_pulse_w;
 

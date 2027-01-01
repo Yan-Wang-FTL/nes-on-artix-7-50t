@@ -11,7 +11,10 @@
 *.str
 
 # Generated SD card images
-nestest/*.img
+*.img
+
+# nes files
+*.nes
 
 # Generated QSPI images
 /scripts/flash_output/

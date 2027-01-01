@@ -146,6 +146,15 @@ set_false_path -from [get_ports {cpu_resetn_i}];
 
 set_false_path -from [get_ports {uart_txd_i}];
 
+# Menu reset: asynchronous assertion, synchronous release in each domain.
+# Keep the synchronizers' Q-to-D paths and all downstream paths timed.
+set_false_path -from [get_cells {menu_run_r_reg}] \
+    -to [get_pins {
+        clock_reset_management/reset_synchronizer_ddr_cntrl/rst_sync_r_reg[*]/PRE
+        clock_reset_management/reset_synchronizer_uart/rst_sync_r_reg[*]/PRE
+        clock_reset_management/reset_synchronizer_vga/rst_sync_r_reg[*]/PRE
+    }]
+
 
 ## Set 3.3 voltage
 

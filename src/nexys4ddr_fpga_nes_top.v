@@ -152,10 +152,72 @@ module nexys4ddr_fpga_nes_top
     wire        state_invalid_w;
 
 
-    // SW0 releases system reset. Press BTNC to restart with a new game selection.
-    assign sys_main_arstn_w   = sw_i[0] && ~btnc_i;
-    assign aud_sd_o           = sw_i[1];
-    assign nes_game_index_w   = sw_i[15:8];
+    // Menu boot controller. The CPU divider runs even while the core is reset.
+    // SW0 off or BTNC clears the selected slot. A launch keeps it across reset.
+    wire physical_release_w = sw_i[0] && !btnc_i;
+    (* ASYNC_REG = "TRUE" *) reg [3:0] menu_release_r = 4'b0;
+    reg [7:0] menu_slot_r = 8'b0;
+    reg [1:0] menu_key_r = 2'b0;
+    reg [17:0] menu_delay_r = 18'b0;
+    reg menu_run_r = 1'b0;
+    wire in_menu_w = (menu_slot_r == 0);
+    wire menu_save_button_w = btnu_i && !in_menu_w;
+
+    always @(posedge cpu_clk_w or negedge physical_release_w)
+        if (!physical_release_w)
+            menu_release_r <= 4'b0;
+        else
+            menu_release_r <= {menu_release_r[2:0], 1'b1};
+
+    // NROM ignores mapper writes. Decode only the menu's three-write command.
+    // mapper_addr_w omits A15 because mapper_wr_w already selects $8000-$FFFF.
+    wire menu_launch_w = in_menu_w && menu_run_r && !cpu_rst_w &&
+                         mapper_wr_w && menu_key_r == 2'd2 &&
+                         mapper_addr_w == 15'h75a2 && mapper_wr_data_w != 0;
+
+    always @(posedge cpu_clk_w) begin
+        if (!menu_release_r[3] || cpu_rst_w || !in_menu_w || !menu_run_r)
+            menu_key_r <= 0;
+        else if (mapper_wr_w) begin
+            if (mapper_addr_w == 15'h75a0 && mapper_wr_data_w == 8'ha5)
+                menu_key_r <= 1;
+            else if (menu_key_r == 1 && mapper_addr_w == 15'h75a1 &&
+                     mapper_wr_data_w == 8'h5a)
+                menu_key_r <= 2;
+            else
+                menu_key_r <= 0;
+        end
+    end
+
+    // Hold the slot stable across the complete SD/DDR restart (~146 ms).
+    // Do not reset this state from cpu_rst_w or the launch would be lost.
+    always @(posedge cpu_clk_w) begin
+        if (!menu_release_r[3]) begin
+            menu_slot_r <= 0;
+            menu_delay_r <= 0;
+            menu_run_r <= 0;
+        end else if (menu_launch_w) begin
+            menu_slot_r <= mapper_wr_data_w;
+            menu_delay_r <= 0;
+            menu_run_r <= 0;
+        end else if (!menu_run_r) begin
+            if (&menu_delay_r)
+                menu_run_r <= 1;
+            else
+                menu_delay_r <= menu_delay_r + 1'b1;
+        end
+    end
+
+    wire [7:0] menu_switch_order_w;
+    for (genvar k = 0; k < 8; k = k + 1) begin : menu_bit_order
+        // The SD boot controller reverses the physical switch bits.
+        assign menu_switch_order_w[k] = menu_slot_r[7-k];
+    end
+    // The CPU clock keeps running during reset. Drive the reset tree
+    // from one flip-flop without a combinational gate before the synchronizers.
+    assign sys_main_arstn_w = menu_run_r;
+    assign nes_game_index_w = menu_switch_order_w;
+    assign aud_sd_o = sw_i[1];
 
     assign sys_nes_arstn_w    = cpu_resetn_i;
 
@@ -233,7 +295,7 @@ module nexys4ddr_fpga_nes_top
             .prg_rom_addr_i     (prg_rom_addr_w     ),
             .prg_rom_rd_data_o  (prg_rom_rd_data_w  ),
 
-            .save_button_i      (btnu_i             ),
+            .save_button_i      (menu_save_button_w ),
             .card_present_i     (~sd_ncd_i          ),
             .snapshot_debug_o   (snapshot_debug_w   ),
             .prg_ram_ext_o      (prg_ram_ext_w      ),

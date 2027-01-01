@@ -1,4 +1,4 @@
-"""Bridge an SDL gamepad to the Nexys A7 NES controller byte over UART."""
+"""Bridge up to two SDL gamepads to the Nexys A7 NES over UART."""
 import argparse
 import os
 import sys
@@ -35,16 +35,48 @@ def read_pad(pad, deadzone=0.45, swap=False):
     return sum(int(bool(pressed)) << i for i, pressed in enumerate(bits))
 
 
-def select_pad(index):
-    for i in range(controller.get_count()):
-        if (index is None or i == index) and controller.is_controller(i):
-            return controller.Controller(i)
-    return None
+def packet(p1, p2):
+    data = bytes((0xA5, p1, p2))
+    crc = 0
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = ((crc << 1) ^ (0x07 if crc & 0x80 else 0)) & 0xFF
+    return data + bytes((crc,))
 
 
-def send(port, state):
-    if port is not None:
-        port.write(bytes([state]))
+def connect(pads, indices):
+    # SDL indices can change after removal. Keep live assignments by instance ID.
+    used = {entry[0] for entry in pads if entry}
+    for slot in sorted(range(2), key=lambda n: indices[n] is None):
+        if pads[slot]:
+            continue
+        for i in range(controller.get_count()):
+            if indices[slot] not in (None, i) or not controller.is_controller(i):
+                continue
+            instance = pg.joystick.Joystick(i).get_instance_id()
+            if instance in used:
+                continue
+            pad = controller.Controller(i)
+            pads[slot] = (instance, pad)
+            used.add(instance)
+            print(f"P{slot+1}: {pad.name} (SDL index {i})", flush=True)
+            break
+
+
+def describe(value):
+    keys = ("A", "B", "Select", "Start", "Up", "Down", "Left", "Right")
+    names = " ".join(k for i, k in enumerate(keys) if value & (1 << i))
+    return f"0x{value:02X} {names or 'Released'}"
+
+
+def player_states(pads, args):
+    states = tuple(read_pad(e[1], args.deadzone, args.swap_ab) if e else 0 for e in pads)
+    # Count connected pads, including an idle controller with no buttons pressed.
+    if args.dup and pads.count(None) == 1:
+        value = states[1] if pads[0] is None else states[0]
+        return value, value
+    return states
 
 
 def run(args):
@@ -59,46 +91,38 @@ def run(args):
         for item in list_ports.comports():
             print(item.device, item.description)
         return
-    pad = None
-    port = None
+    pads = [None, None]
     last = None
-    refresh = 0
+    refresh = scan = 0
     print("Preview only" if args.test else f"NES UART {args.port} at 115200 8N1")
-    print("D-pad / left stick, A, B or X, Back, Start. Ctrl+C to exit.")
-    print("Waiting for a mapped controller. Use --list to inspect devices.")
+    print("Waiting for mapped controllers. Ctrl+C to exit.")
+    port = None if args.test else serial.Serial(args.port, 115200, write_timeout=0.25)
     try:
         while True:
             pg.event.pump()
             pg.event.clear()
-            if pad is not None and not pad.attached():
-                send(port, 0)
-                pad.quit()
-                pad = None
-                last = None
-                print("Controller disconnected. Buttons released. Waiting for reconnect.")
-            if pad is None:
-                pad = select_pad(args.index)
-                if pad is None:
-                    time.sleep(0.25)
-                    continue
-                print("Connected:", pad.name, flush=True)
-                if not args.test and port is None:
-                    port = serial.Serial(args.port, 115200, write_timeout=0.25)
-                    send(port, 0)
-            state = read_pad(pad, args.deadzone, args.swap_ab)
             now = time.monotonic()
-            if state != last or now >= refresh:
-                send(port, state)
+            for slot, entry in enumerate(pads):
+                if entry and not entry[1].attached():
+                    entry[1].quit()
+                    pads[slot] = None
+                    print(f"P{slot+1} disconnected", flush=True)
+                    scan = now + 0.25
+            if now >= scan and None in pads:
+                connect(pads, (args.p1_index, args.p2_index))
+                scan = now + 0.25
+            state = player_states(pads, args)
+            if port is not None and (state != last or now >= refresh):
+                port.write(packet(*state))
                 refresh = now + 0.016
             if state != last and args.test:
-                keys = ("A", "B", "Select", "Start", "Up", "Down", "Left", "Right")
-                print(f"0x{state:02X}", " ".join(k for i,k in enumerate(keys) if state & (1<<i)) or "Released", flush=True)
+                print(f"P1 {describe(state[0])} | P2 {describe(state[1])}", flush=True)
             last = state
             time.sleep(0.004)
     finally:
         if port is not None:
             try:
-                send(port, 0)
+                port.write(packet(0, 0))
             finally:
                 port.close()
 
@@ -106,13 +130,20 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", default="COM5")
-    parser.add_argument("--index", type=int, help="SDL device index (default: first mapped pad)")
+    parser.add_argument("--p1-index", "--index", type=int, help="P1 SDL index")
+    parser.add_argument("--p2-index", type=int, help="P2 SDL index")
     parser.add_argument("--deadzone", type=float, default=0.45)
+    parser.add_argument("--dup", action="store_true",
+                        help="send a single connected gamepad to both players")
     parser.add_argument("--swap-ab", action="store_true")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--list", action="store_true", help="show devices and exit")
     mode.add_argument("--test", action="store_true", help="print NES bytes without opening serial")
     args = parser.parse_args()
+    if any(i is not None and i < 0 for i in (args.p1_index, args.p2_index)):
+        parser.error("SDL indices must be nonnegative")
+    if args.p1_index is not None and args.p1_index == args.p2_index:
+        parser.error("P1 and P2 must use different SDL indices")
     if not 0 <= args.deadzone < 1:
         parser.error("--deadzone must be between 0 and 1 (exclusive upper bound)")
     try:
@@ -120,7 +151,7 @@ def main():
     except KeyboardInterrupt:
         print("Stopped.")
     except serial.SerialException as exc:
-        sys.exit(f"Serial error: {exc}. Close the keyboard bridge or Vivado serial channel and check --port.")
+        sys.exit(f"Serial error: {exc}. Close other serial clients or Vivado serial channel and check --port.")
     except pg.error as exc:
         sys.exit(f"Controller error: {exc}")
     finally:

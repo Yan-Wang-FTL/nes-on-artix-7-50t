@@ -40,13 +40,13 @@ For later builds, reopen `nexys4ddr_fpga_nes_xpr/nexys4ddr_fpga_nes.xpr`. Progra
 
 ### 3. Start the test ROM
 
-Leave SW2 through SW15 off for slot 0 with UART controlling player 1. Turn on **SW1** for optional audio, then **SW0** to boot.
+Leave SW3 through SW15 off for slot 0 with default options. Turn on **SW1** for optional audio, then **SW0** to boot.
 
 Look for **LED5** (card detected), **LED7** (image loaded) and **LED1** (CPU out of reset). The display should show the nestest menu with **Run all tests** selected. The black bars on both sides are expected.
 
 ## Connect a gamepad
 
-Plug an SDL-compatible controller into the **PC**. Keep the board connected over USB. Install [uv](https://docs.astral.sh/uv/) and run these commands from the repository root.
+Plug one or two SDL-compatible controllers into the **PC**. Keep the board connected over USB. Install [uv](https://docs.astral.sh/uv/) and run these commands from the repository root.
 
 ```sh
 uv sync --project python --locked
@@ -54,7 +54,7 @@ uv run --project python python/gamepad.py --list
 uv run --project python python/gamepad.py --test
 ```
 
-Choose a controller listed as `mapped: True`. Press **Start** and look for `0x08 Start`. Release it and look for `0x00 Released`. Preview mode leaves the serial port closed. Press **Ctrl+C** to stop it.
+The first two mapped controllers default to P1 and P2. Use `--p1-index 1 --p2-index 0` to reverse their order on the PC. Press **Start** and look for `0x08 Start`. Release it and look for `0x00 Released`. Preview mode leaves the serial port closed. Press **Ctrl+C** to stop it.
 
 Replace `PORT_NAME` with the board's UART port shown by `--list`.
 
@@ -72,9 +72,11 @@ Press **Start** again to run the selected test on the FPGA. Compare the results 
 | Start | Start |
 | D-pad or left stick | Up, Down, Left, Right |
 
-The D-pad takes priority over the stick. Use `--index 1` to select device 1, `--swap-ab` to swap the face buttons, or `--deadzone 0.3` to adjust stick sensitivity. The default dead zone is 0.45.
+The D-pad takes priority over the stick. Use `--p1-index 1` to select device 1 for P1, `--swap-ab` to swap the face buttons, or `--deadzone 0.3` to adjust stick sensitivity. The default dead zone is 0.45.
 
-The [bridge](python/gamepad.py) sends one binary byte at **115200 baud, 8N1** on changes and about every 16 ms. Bits 0 through 7 follow the table from A to Right. It sends zero on disconnect or normal exit. The old `python/main.py` keyboard launcher has been removed.
+The [bridge](python/gamepad.py) sends four bytes at **115200 baud, 8N1** on changes and about every 16 ms. The format is `A5 P1 P2 CRC8`. Each player uses bits 0–7 in the order above. CRC-8 covers the first three bytes (polynomial 0x07, initial value 0, MSB first, no final XOR). For example, P1 Start and P2 A produce `A5 08 01 27`. Update both the bitstream and bridge together. Single-byte input is no longer supported.
+
+A missing pad sends zero. Unplugging one pad leaves the other in its assigned slot. Explicit indices refer to the current SDL enumeration and may need updating after reconnecting. The bridge releases both players on normal exit. The FPGA drops incomplete frames after about 2 ms of silence and releases all buttons after about 250 ms without a valid frame.
 
 ## Select a game
 
@@ -147,7 +149,7 @@ Boot checks the slot, ROM ID, both checksums as applicable and adjacent 8-bit se
 | --- | --- |
 | SW0 | Off holds system reset and shows the slot switches on LED8–15. On starts boot. |
 | SW1 | On enables audio output. |
-| SW2 | Off assigns UART to player 1 and PS/2 to player 2. On swaps the assignments. |
+| SW2 | Unused. Player order is fixed by the PC bridge. |
 | SW3 | Off shows save status. On shows the boot scan result. |
 | SW4 | On at boot skips save restore and disables save writes until the next boot. Off enables normal operation. |
 | SW5-SW7 | Unused. |
@@ -236,7 +238,7 @@ For example, `0xB0` means both banks were readable but neither had the save sign
 | LED5 off | Check that the microSD card is seated. |
 | LED5 on, LED7 off | Try slot 0 with the raw nestest image. LED6 indicates card enable, not a successful read. |
 | LED7 on, LED1 off | Check CPU RESET. LED2–4 show CPU instruction, PPU register and NMI activity. Short pulses can be hard to see. |
-| Preview works but Start has no effect | Exit preview, close other serial clients, verify the COM port and set SW2 off. |
+| Preview works but Start has no effect | Exit preview, close other serial clients, verify the COM port and update both the bitstream and bridge. |
 | Gray screen with side bars | Check LED7 and LED1, then retry nestest before investigating mapper compatibility. |
 
 ## Design notes
@@ -245,7 +247,7 @@ The [top level](src/nexys4ddr_fpga_nes_top.v) connects the RP2A03 CPU/APU, RP2C0
 
 - **Cartridge** — [cartridge.v](src/cartridge/cartridge.v) uses DDR2 for PRG ROM, 16 KiB of physical PRG RAM and 256 KiB of CHR storage. Eight independently enabled 32 KiB CHR banks share a read-data multiplexer.
 - **Video** — The [video controller](src/ppu/video_output_controller.v) stores six-bit palette indices in dual-clock distributed RAM. This saves 122,880 bits over an eight-bit 256 × 240 buffer. Doubling each pixel and line produces a centered 512 × 480 picture within 640 × 480 VGA.
-- **Input** — [input_devices.v](src/input/input_devices.v) routes UART and PS/2 input to the two NES controller ports.
+- **Input** — [input_devices.v](src/input/input_devices.v) checks UART packets and updates both NES controller ports together. The PS/2 pins are reserved.
 
 ### Compatibility and test coverage
 

@@ -146,7 +146,6 @@ module nexys4ddr_fpga_nes_top
     // NES controller inputs
     wire [ 7:0] device_1_input_w;
     wire [ 7:0] device_2_input_w;
-    wire        devices_swap_sel_w;
 
     // CPU status and debug signals
     wire        new_instruction_w;
@@ -156,7 +155,6 @@ module nexys4ddr_fpga_nes_top
     // SW0 releases system reset. Press BTNC to restart with a new game selection.
     assign sys_main_arstn_w   = sw_i[0] && ~btnc_i;
     assign aud_sd_o           = sw_i[1];
-    assign devices_swap_sel_w = ~sw_i[2]; // UART controls player 1 by default.
     assign nes_game_index_w   = sw_i[15:8];
 
     assign sys_nes_arstn_w    = cpu_resetn_i;
@@ -400,9 +398,7 @@ module nexys4ddr_fpga_nes_top
         );
 
 
-    /* Map keyboard input to two NES controllers.
-     * Controller 1 uses the USB-to-PS/2 bridge.
-     * Controller 2 uses the USB-to-UART bridge. */
+    // Fixed UART player order. PS/2 pins remain reserved.
     input_devices
         #(
             .UART_CLK_FREQ_HZ   (UART_CLK_FREQ_HZ   ),
@@ -417,10 +413,6 @@ module nexys4ddr_fpga_nes_top
             .uart_rst_i         (uart_rst_w         ),
             .uart_rxd_i         (uart_txd_i         ), // TXD -> RXD
 
-            .ps2_clk_i          (ps2_clk_i          ),
-            .ps2_data_i         (ps2_data_i         ),
-
-            .devices_swap_sel_i (devices_swap_sel_w ),
             .device_1_input_o   (device_1_input_w   ),
             .device_2_input_o   (device_2_input_w   )
         );

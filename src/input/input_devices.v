@@ -1,24 +1,14 @@
 
 /*
- * Description : NES input devices (PS/2 controller and UART controller) module
+ * Description : Dual NES controllers over a single UART
  * Author      : Deltsov Ignatiy
  * License     : MIT, see LICENSE for details
- *
- * NES A       = Q
- * NES B       = W
- * NES SELECT  = Space
- * NES START   = Enter
- * NES UP      = Up arrow or keypad 8
- * NES DOWN    = Down arrow or keypad 2
- * NES LEFT    = Left arrow or keypad 4
- * NES RIGHT   = Right arrow or keypad 6
  */
-
 
 module input_devices
     #(
-        parameter UART_CLK_FREQ_HZ = 115200000, // Clock frequency
-        parameter UART_BAUDRATE    = 921600     // UART baud rate
+        parameter UART_CLK_FREQ_HZ = 100000000, // Clock frequency
+        parameter UART_BAUDRATE    = 115200     // UART baud rate
     )
     (
         input  wire       cpu_clk_i,            // CPU clock
@@ -28,10 +18,6 @@ module input_devices
         input  wire       uart_rst_i,           // UART controller reset
         input  wire       uart_rxd_i,           // UART serial input (RXD)
 
-        input  wire       ps2_clk_i,            // PS/2 clock
-        input  wire       ps2_data_i,           // PS/2 data
-
-        input  wire       devices_swap_sel_i,   // Swap controller assignments
         output wire [7:0] device_1_input_o,     // Controller 1 data
         output wire [7:0] device_2_input_o      // Controller 2 data
     );
@@ -43,54 +29,6 @@ module input_devices
     wire       cross_uart_ready_w;
     wire [7:0] cross_uart_data_w;
     wire       cross_uart_data_valid_w;
-
-    wire [7:0] ps2_data_w;
-    wire       ps2_data_valid_w;
-
-    wire       swap_sel_gated_w;
-
-    reg  [7:0] device_1_data_r;
-    reg  [7:0] device_1_data_next_r;
-    reg  [7:0] device_2_data_r;
-    reg  [7:0] device_2_data_next_r;
-
-
-    // Latch controller inputs
-    always @(posedge cpu_clk_i)
-        if (cpu_rst_i) begin
-            device_1_data_r <= 8'h0;
-            device_2_data_r <= 8'h0;
-        end else begin
-            device_1_data_r <= device_1_data_next_r;
-            device_2_data_r <= device_2_data_next_r;
-        end
-
-    always @(*)
-        if (swap_sel_gated_w) begin
-            device_1_data_next_r = (cross_uart_data_valid_w) ? cross_uart_data_w : device_1_data_r;
-            device_2_data_next_r = (ps2_data_valid_w       ) ? ps2_data_w        : device_2_data_r;
-        end else begin
-            device_1_data_next_r = (ps2_data_valid_w       ) ? ps2_data_w        : device_1_data_r;
-            device_2_data_next_r = (cross_uart_data_valid_w) ? cross_uart_data_w : device_2_data_r;
-        end
-
-
-    // Filter devices_swap_sel_i
-    input_filter
-        #(
-            .LENGTH             (3                   ),
-            .RESET_VALUE        (1                   )
-        )
-        swap_sel_filter
-        (
-            .clk_i              (cpu_clk_i           ),
-            .rst_i              (cpu_rst_i           ),
-
-            .in_i               (devices_swap_sel_i  ),
-            .en_i               (1'b1                ),
-            .out_o              (swap_sel_gated_w    )
-        );
-
 
     // UART receiver (no parity, one stop bit)
     uart_controller
@@ -134,24 +72,82 @@ module input_devices
         );
 
 
-    // PS/2 receiver controller
-    ps2_controller
-        ps2_controller
-        (
-            .clk_i              (cpu_clk_i              ),
-            .rst_i              (cpu_rst_i              ),
 
-            .ps2_clk_i          (ps2_clk_i              ),
-            .ps2_data_i         (ps2_data_i             ),
+    // Decode in the NTSC CPU clock domain (~1.79 MHz).
+    localparam [1:0] SYNC = 0, PLAYER1 = 1, PLAYER2 = 2, CHECK = 3;
+    localparam [7:0] HEADER = 8'hA5;
+    localparam [11:0] GAP_LIMIT = 12'd3580;       // About 2 ms between bytes
+    localparam [18:0] RELEASE_LIMIT = 19'd447500; // About 250 ms without a valid frame
 
-            .buffer_ready_i     (1'b1                   ),
-            .data_o             (ps2_data_w             ),
-            .data_valid_o       (ps2_data_valid_w       )
-        );
+    reg [1:0] state_r;
+    reg [7:0] p1_r, p2_r, crc_r;
+    reg [11:0] gap_r;
+    reg [18:0] age_r;
+    reg [15:0] buttons_r;
 
+    // CRC-8, polynomial 0x07, initial value 0, MSB first, no final XOR.
+    function [7:0] crc8;
+        input [7:0] previous;
+        input [7:0] data;
+        integer i;
+        reg [7:0] c;
+        begin
+            c = previous ^ data;
+            for (i = 0; i < 8; i = i + 1)
+                c = (c << 1) ^ (c[7] ? 8'h07 : 8'h00);
+            crc8 = c;
+        end
+    endfunction
 
-    assign device_1_input_o = device_1_data_r;
-    assign device_2_input_o = device_2_data_r;
+    always @(posedge cpu_clk_i) begin
+        if (cpu_rst_i) begin
+            state_r <= SYNC;
+            gap_r <= 0;
+            crc_r <= 0;
+            p1_r <= 0;
+            p2_r <= 0;
+        end else if (cross_uart_data_valid_w) begin
+            gap_r <= 0;
+            case (state_r)
+                SYNC: if (cross_uart_data_w == HEADER) begin
+                    crc_r <= crc8(0, HEADER);
+                    state_r <= PLAYER1;
+                end
+                PLAYER1: begin
+                    p1_r <= cross_uart_data_w;
+                    crc_r <= crc8(crc_r, cross_uart_data_w);
+                    state_r <= PLAYER2;
+                end
+                PLAYER2: begin
+                    p2_r <= cross_uart_data_w;
+                    crc_r <= crc8(crc_r, cross_uart_data_w);
+                    state_r <= CHECK;
+                end
+                default: state_r <= SYNC;
+            endcase
+        end else if (state_r != SYNC) begin
+            if (gap_r == GAP_LIMIT - 1'b1)
+                state_r <= SYNC;
+            else
+                gap_r <= gap_r + 1'b1;
+        end
+    end
 
+    // Commit both players together. Invalid packets never refresh the watchdog.
+    always @(posedge cpu_clk_i) begin
+        if (cpu_rst_i) begin
+            buttons_r <= 0;
+            age_r <= 0;
+        end else if (cross_uart_data_valid_w && state_r == CHECK && crc_r == cross_uart_data_w) begin
+            buttons_r <= {p2_r, p1_r};
+            age_r <= 0;
+        end else if (age_r == RELEASE_LIMIT - 1'b1) begin
+            buttons_r <= 0;
+        end else begin
+            age_r <= age_r + 1'b1;
+        end
+    end
 
+    assign device_1_input_o = buttons_r[7:0];
+    assign device_2_input_o = buttons_r[15:8];
 endmodule

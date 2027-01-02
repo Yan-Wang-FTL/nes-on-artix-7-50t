@@ -147,6 +147,8 @@ set_false_path -to [get_ports {aud_pwm_o}];
 set_false_path -from [get_ports {sw_i[*]}];
 
 set_false_path -from [get_ports {cpu_resetn_i}];
+# Only the asynchronous input to the first synchronizer stage.
+set_false_path -from [get_ports {btnc_i}] -to [get_pins {btnc_sync_r_reg[0]/D}];
 
 set_false_path -from [get_ports {uart_txd_i}];
 

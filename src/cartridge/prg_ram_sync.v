@@ -46,9 +46,13 @@ module prg_ram_sync (
     wire mirror_w = main_wr_i && main_addr_i <= LAST;
     // The mapper reset stays asserted throughout initialization. Only a full
     // SD reset restarts the copy. A CPU-only reset preserves live PRG RAM.
-    (* ASYNC_REG = "TRUE" *) reg [1:0] copy_r, clear_r;
-    always @(posedge clk_i or posedge boot_rst_i) begin
-        if (boot_rst_i) begin
+    // Full boot reset is held for many RAM clocks. Keep all BRAM
+    // address and enable drivers synchronous to the RAM clock.
+    (* ASYNC_REG = "TRUE", SHREG_EXTRACT = "NO" *) reg [1:0] boot_reset_sync_r = 2'b11;
+    (* ASYNC_REG = "TRUE", SHREG_EXTRACT = "NO" *) reg [1:0] copy_r = 0, clear_r = 0;
+    always @(posedge clk_i) begin
+        boot_reset_sync_r <= {boot_reset_sync_r[0], boot_rst_i};
+        if (boot_reset_sync_r[1]) begin
             copy_r <= 0;
             clear_r <= 0;
         end else begin
@@ -58,13 +62,13 @@ module prg_ram_sync (
     end
     reg [13:0] init_addr_r;
     reg pending_r;
-    wire init_active_w = (copy_r[1] || clear_r[1]) && !ram_done_o;
+    wire init_active_w = !boot_reset_sync_r[1] && (copy_r[1] || clear_r[1]) && !ram_done_o;
     wire init_rd_w = init_active_w && copy_r[1] && !pending_r;
     assign init_wr_o = init_active_w && (clear_r[1] || (pending_r && snapshot_valid_o));
     assign init_addr_o = init_addr_r;
     assign init_data_o = copy_r[1] ? snapshot_data_o : 8'd0;
     always @(posedge clk_i) begin
-        if (!copy_r[1] && !clear_r[1]) begin
+        if (boot_reset_sync_r[1] || (!copy_r[1] && !clear_r[1])) begin
             ram_done_o <= 0;
             pending_r <= 0;
             init_addr_r <= 0;

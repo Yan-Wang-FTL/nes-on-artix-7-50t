@@ -155,8 +155,15 @@ module nexys4ddr_fpga_nes_top
 
     // Menu boot controller. The CPU divider runs even while the core is reset.
     // SW0 off or BTNC clears the selected slot. A launch keeps it across reset.
-    wire physical_release_w = sw_i[0] && !btnc_i;
-    (* ASYNC_REG = "TRUE" *) reg [3:0] menu_release_r = 4'b0;
+    // Synchronize the physical inputs independently before combining them.
+    (* ASYNC_REG = "TRUE", SHREG_EXTRACT = "NO" *) reg [1:0] sw0_sync_r = 2'b00;
+    (* ASYNC_REG = "TRUE", SHREG_EXTRACT = "NO" *) reg [1:0] btnc_sync_r = 2'b11;
+    always @(posedge cpu_clk_w) begin
+        sw0_sync_r <= {sw0_sync_r[0], sw_i[0]};
+        btnc_sync_r <= {btnc_sync_r[0], btnc_i};
+    end
+    wire physical_release_w = sw0_sync_r[1] && !btnc_sync_r[1];
+    reg [3:0] menu_release_r = 4'b0;
     reg [7:0] menu_slot_r = 8'b0;
     reg [1:0] menu_key_r = 2'b0;
     reg [17:0] menu_delay_r = 18'b0;
@@ -164,7 +171,7 @@ module nexys4ddr_fpga_nes_top
     wire in_menu_w = (menu_slot_r == 0);
     wire menu_save_button_w = btnu_i && !in_menu_w;
 
-    always @(posedge cpu_clk_w or negedge physical_release_w)
+    always @(posedge cpu_clk_w)
         if (!physical_release_w)
             menu_release_r <= 4'b0;
         else

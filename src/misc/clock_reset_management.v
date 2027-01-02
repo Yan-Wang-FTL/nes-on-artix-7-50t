@@ -76,7 +76,7 @@ module clock_reset_management
     wire       _781khz250_50mhz_clk_w;
 
     reg        nes_boot_complete_r;
-    wire       nes_arstn_w;
+    reg        nes_reset_r = 1'b1;
     wire       sd_clk_select_w;
 
 
@@ -198,14 +198,15 @@ module clock_reset_management
         );
 
 
-    // Synchronize the NES reset
-    reset_synchronizer
-        reset_synchronizer_nes
-        (
-            .clk_i       (_5mhz369_clk_w        ),
-            .rstn_async_i(nes_arstn_w           ),
-            .rst_sync_o  (_5mhz369_rst_w        )
-        );
+    // Register reset on the running parent clock of the CPU and PRG clocks.
+    // sys_main_arstn_i comes from menu_run_r on the related CPU clock.
+    (* ASYNC_REG = "TRUE", SHREG_EXTRACT = "NO" *) reg [1:0] boot_sync_r = 2'b00;
+    (* ASYNC_REG = "TRUE", SHREG_EXTRACT = "NO" *) reg [1:0] resetn_sync_r = 2'b00;
+    always @(posedge _5mhz369_clk_w) begin
+        boot_sync_r <= {boot_sync_r[0], nes_boot_complete_r};
+        resetn_sync_r <= {resetn_sync_r[0], sys_nes_arstn_i};
+        nes_reset_r <= !sys_main_arstn_i || !boot_sync_r[1] || !resetn_sync_r[1];
+    end
 
 
     // Derive the 1.789 MHz CPU clock
@@ -287,8 +288,7 @@ module clock_reset_management
     assign sd_clk_select_w           = sd_clk_full_speed_r || _781khz250_clk_period_w;
 
 
-    // Hold the NES core in reset until the image loads
-    assign nes_arstn_w               = nes_boot_complete_r && sys_nes_arstn_i;
+    assign _5mhz369_rst_w = nes_reset_r;
 
 
     /* Use a clock buffer with an enable to divide the source

@@ -12,6 +12,7 @@
 module cpu_RP2A03
     (
         input  wire        clk_i,             // Clock
+        input  wire        prg_req_clk_i, // PRG ROM request clock
         input  wire        mclk_i,            // Falling-edge clock
         input  wire        rst_i,             // Reset
 
@@ -229,7 +230,7 @@ module cpu_RP2A03
     assign device_2_rd_w         = bus_rd_w && apu_dma_cntrl_en_w && (bus_addr_w[4:0] == CONTROLLER_2_ADDR[4:0]);
     assign apu_rd_w              = bus_rd_w && apu_dma_cntrl_en_w && (bus_addr_w[4:0] == APU_STATUS_ADDR  [4:0]);
 
-    assign prg_rom_mclk_w        = mclk_i;
+    assign prg_rom_mclk_w        = prg_req_clk_i;
     assign prg_ram_mclk_w        = mclk_i;
     assign cpu_ram_mclk_w        = mclk_i;
     assign mapper_clk_w          = mclk_i;

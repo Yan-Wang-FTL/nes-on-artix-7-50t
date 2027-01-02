@@ -22,6 +22,17 @@ module uart_controller
     );
 
 
+    // Only the second stage may drive the UART input filter.
+    (* ASYNC_REG = "TRUE", SHREG_EXTRACT = "NO" *)
+    reg [1:0] rx_sync_r = 2'b11;
+
+    always @(posedge clk_i) begin
+        if (rst_i)
+            rx_sync_r <= 2'b11;
+        else
+            rx_sync_r <= {rx_sync_r[0], rxd_i};
+    end
+
     // Input filter signal
     wire rxd_gated_w;
 
@@ -37,7 +48,7 @@ module uart_controller
             .clk_i              (clk_i         ),
             .rst_i              (rst_i         ),
 
-            .in_i               (rxd_i         ),
+            .in_i               (rx_sync_r[1]  ),
             .en_i               (1'b1          ),
             .out_o              (rxd_gated_w   )
         );

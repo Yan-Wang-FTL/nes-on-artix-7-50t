@@ -34,6 +34,10 @@ create_generated_clock -name gmclk_cpu                           \
     -source [get_pins {clock_reset_management/bufgce_cpu_mem/I}] \
     -edges {1 2 7} [get_pins {clock_reset_management/bufgce_cpu_mem/O}];
 
+# The MMCM supplies the phase shift. The BUFGCE passes one pulse in three.
+create_generated_clock -name gclk_prg_phase [get_pins {clock_reset_management/clk_wiz_ppu/inst/mmcm_adv_inst/CLKOUT2}];
+create_generated_clock -name gclk_prg_req -source [get_pins {clock_reset_management/bufgce_prg_req/I}] -edges {1 2 7} [get_pins {clock_reset_management/bufgce_prg_req/O}];
+
 # gclk_sd_base without division
 create_generated_clock -name gclk_sd_high                   \
     -source [get_pins {clock_reset_management/bufgce_sd/I}] \
@@ -52,7 +56,7 @@ create_generated_clock -name gclk_ddr2_ui \
 ## Declare asynchronous and mutually exclusive clock groups.
 
 set_clock_groups -name log_ex_nes_to_sd -logically_exclusive    \
-    -group [get_clocks {gclk_cpu gmclk_cpu gclk_ppu gmclk_ppu}] \
+    -group [get_clocks {gclk_cpu gmclk_cpu gclk_ppu gmclk_ppu gclk_prg_phase gclk_prg_req}] \
     -group [get_clocks {gclk_sd_base gclk_sd_high gclk_sd_low}];
 
 set_clock_groups -name async_nes_to_vga -asynchronous \

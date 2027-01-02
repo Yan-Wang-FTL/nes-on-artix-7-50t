@@ -67,6 +67,7 @@ module nexys4ddr_fpga_nes_top
 
     // Clocks and synchronized resets
     wire        cpu_clk_w;
+    wire        prg_req_clk_w;
     wire        cpu_mclk_w;
     wire        cpu_rst_w;
     wire        ppu_clk_w;
@@ -254,6 +255,7 @@ module nexys4ddr_fpga_nes_top
             .nes_boot_complete_i(nes_boot_complete_w),
 
             .cpu_clk_o          (cpu_clk_w          ),
+            .prg_req_clk_o      (prg_req_clk_w      ),
             .cpu_mclk_o         (cpu_mclk_w         ),
             .cpu_rst_o          (cpu_rst_w          ),
 
@@ -365,6 +367,7 @@ module nexys4ddr_fpga_nes_top
         cpu
         (
             .clk_i              (cpu_clk_w          ),
+            .prg_req_clk_i      (prg_req_clk_w      ),
             .mclk_i             (cpu_mclk_w         ),
             .rst_i              (cpu_rst_w          ),
 

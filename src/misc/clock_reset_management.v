@@ -19,6 +19,7 @@ module clock_reset_management
         input  wire nes_boot_complete_i, // Game image loaded and ready to run
 
         output wire cpu_clk_o,           // NES CPU clock (1.789 MHz)
+        output wire prg_req_clk_o,       // Early PRG ROM request capture
         output wire cpu_mclk_o,          // CPU memory clock (1.789 MHz, opposite phase)
         output wire cpu_rst_o,           // Synchronized CPU reset
 
@@ -57,6 +58,7 @@ module clock_reset_management
     wire       _25mhz_rst_w;
 
     wire       _5mhz369_clk_w;
+    wire       prg_phase_w;
     wire       _5mhz369_mclk_w;
     wire       _5mhz369_rst_w;
 
@@ -141,6 +143,7 @@ module clock_reset_management
         (
             .clk_out1    (_5mhz369_clk_w        ),
             .clk_out2    (_5mhz369_mclk_w       ),
+            .clk_out3    (prg_phase_w          ),
             .clk_in1     (_100mhz_clk_w         )
         );
 
@@ -245,6 +248,16 @@ module clock_reset_management
             .O           (_1mhz789_mclk_w       ),
             .CE          (_1mhz789_mclk_period_r),
             .I           (_5mhz369_mclk_w       )
+        );
+
+
+    // CLKOUT2 trails the PPU rising edge by 25 VCO periods (~40.13 ns).
+    // Reuse the registered divide-by-three pulse, not the live counter decode.
+    BUFGCE #(.SIM_DEVICE("7SERIES"), .CE_TYPE("SYNC"))
+        bufgce_prg_req (
+            .O  (prg_req_clk_o),
+            .CE (_1mhz789_mclk_period_r),
+            .I  (prg_phase_w)
         );
 
 
